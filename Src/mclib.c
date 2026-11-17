@@ -2133,7 +2133,7 @@ int applyRussianRouletteByType(struct photonList *photon_list,
         {
             fprintf(fPtr,
                     ">> [applyRussianRoulette] No %c packets found. "
-                    "Skipping roulette.\n", photon_type);
+                    "Skipping roulette.\n\n", photon_type);
             fflush(fPtr);
 
             for (i = 0; i < num_threads; i++)
@@ -2196,6 +2196,15 @@ int applyRussianRouletteByType(struct photonList *photon_list,
         }
 
         double w_thresh = epsilon_rr * w_median;
+    
+        if (w_thresh < FLT_MIN)
+        {
+            fprintf(fPtr, ">> [applyRussianRoulette] w_thresh underflowed "
+                    "(w_median=%e); flooring to %e. Population is near-dead.\n",
+                    w_median, (double)FLT_MIN);
+            fflush(fPtr);
+            w_thresh = FLT_MIN;
+        }
 
         fprintf(fPtr,
                 ">> [applyRussianRoulette] n_synch=%d  w_median=%.3e  "
