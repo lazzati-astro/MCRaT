@@ -1825,13 +1825,13 @@ void phScattStats(struct photonList *photon_list, int *max, int *min, double *av
     #endif
     
     //printf("Num threads: %d", num_thread);
-    #pragma omp parallel for num_threads(num_thread) firstprivate(ph) reduction(min:temp_min) reduction(max:temp_max) reduction(+:sum) reduction(+:avg_r_sum) reduction(+:count)
+    #pragma omp parallel for num_threads(num_thread) firstprivate(ph) reduction(min:temp_min) reduction(max:temp_max) reduction(+:sum) reduction(+:avg_r_sum) reduction(+:count) reduction(+:avg_r_sum_inject) reduction(+:avg_r_sum_comp) reduction(+:avg_r_sum_synch)
     for (i=0;i<photon_list->list_capacity;i++)
     {
         ph=getPhoton(photon_list, i);
         
         #if CYCLOSYNCHROTRON_SWITCH == ON
-        if ((ph->weight != 0)) //dont want account for null or absorbed UNABSORBED_CS_PHOTON photons
+        if ((ph->type != NULL_PHOTON)) //dont want account for null or absorbed UNABSORBED_CS_PHOTON photons
         #endif
         {
             sum+=(ph->num_scatt);
@@ -1858,7 +1858,7 @@ void phScattStats(struct photonList *photon_list, int *max, int *min, double *av
                 count_i++;
             }
             
-            #if CYCLOSYNCHROTRON_SWITCH == ON
+            #if CYCLOSYNCHROTRON_SWITCH == ON || SYNCHROTRON_SWITCH == ON
             if (((ph->type) == COMPTONIZED_PHOTON) || ((ph->type) == UNABSORBED_CS_PHOTON))
             {
                 avg_r_sum_comp+=sqrt((ph->r0)*(ph->r0) + (ph->r1)*(ph->r1) + (ph->r2)*(ph->r2));
@@ -1875,10 +1875,16 @@ void phScattStats(struct photonList *photon_list, int *max, int *min, double *av
             avg_r_sum_synch+=sqrt((ph->r0)*(ph->r0) + (ph->r1)*(ph->r1) + (ph->r2)*(ph->r2));
             count_synch++;
         }
+        #elif SYNCHROTRON_SWITCH == ON
+        if ((ph->type) == SYNCH_PHOTON)
+        {
+            avg_r_sum_synch+=sqrt((ph->r0)*(ph->r0) + (ph->r1)*(ph->r1) + (ph->r2)*(ph->r2));
+            count_synch++;
+        }
         #endif
         
     }
-    #if CYCLOSYNCHROTRON_SWITCH == ON
+    #if CYCLOSYNCHROTRON_SWITCH == ON || SYNCHROTRON_SWITCH == ON
         fprintf(fPtr, "In this frame Avg r for i type: %e c and o type: %e and s type: %e\n", avg_r_sum_inject/count_i, avg_r_sum_comp/count_comp, avg_r_sum_synch/count_synch);
     #else
         fprintf(fPtr, "In this frame Avg r for i type: %e \n", avg_r_sum_inject/count_i);
