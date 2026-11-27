@@ -2052,6 +2052,27 @@ int applyRussianRouletteByType(struct photonList *photon_list,
 
         if (photon_list == NULL || photon_list->num_photons == 0)
             return 0;
+        
+        //step 0 kill any near 0 photon packets so we dont bias any russian roulette or rebinning later on
+        int n_dead_nulled = 0;
+        for (int i = 0; i < photon_list->list_capacity; i++)
+        {
+            struct photon *ph = getPhoton(photon_list, i);
+            if (ph->type == photon_type
+                && (!isnormal(ph->weight) || ph->weight <= FLT_MIN
+                    || !isfinite(ph->p0)  || ph->p0 <= 0.0))
+            {
+                setNullPhoton(photon_list, i);   /* list + index available here */
+                n_dead_nulled++;
+            }
+        }
+        if (n_dead_nulled > 0)
+        {
+            fprintf(fPtr, ">> [applyRussianRoulette] Directly nulled %d non-live %c "
+                          "packets (sentinels/corrupted) before roulette.\n",
+                          n_dead_nulled, photon_type);
+            fflush(fPtr);
+        }
 
         /* ── Step 1: collect weights of all live photon_type packets ───────────
          *
@@ -2272,7 +2293,7 @@ int applyRussianRouletteByType(struct photonList *photon_list,
                 (n_synch > 0) ? 100.0 * n_killed / n_synch : 0.0);
         fflush(fPtr);
 
-        return n_killed;
+        return n_killed + n_dead_nulled;
 
     #else
         (void)photon_list;
