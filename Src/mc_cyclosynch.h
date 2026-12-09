@@ -42,6 +42,20 @@ struct BinStats
 #if DIMENSIONS == THREE
     double weighted_phi_pos;
 #endif
+    
+    double theta_bin;             /* polar angle of bin-centre direction */
+    double phi_bin;               /* azimuth of bin-centre direction */
+
+    /* Cached bin Stokes basis axes in lab frame.
+     *
+     * eQ_bin: +Q axis along -phi_hat(theta_bin, phi_bin).
+     * eU_bin: -Q axis along -theta_hat(theta_bin, phi_bin).
+     *
+     * Both lie in the plane orthogonal to the bin-centre k-vector.
+     */
+    double eQ_bin[3];
+    double eU_bin[3];
+    
 };
 
 

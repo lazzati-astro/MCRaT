@@ -26,6 +26,141 @@ static int accumulate_bin_statistics(const struct photonList *photon_list, struc
 
 static int create_rebinned_photons(struct photonList *photon_list, const struct BinStats *stats, const struct BinningParams *params, int synch_photon_count, char photon_type, FILE *fPtr);
 
+/* mcrat_stokes_utils.h
+ *
+ * Shared Stokes / geometry utilities for MCRaT.
+ *
+ * Geometry conventions:
+ *   - Lab frame uses standard spherical coordinates (theta, phi) with
+ *     radial unit vector k̂ = (sinθ cosφ, sinθ sinφ, cosθ).
+ *   - Polar and azimuthal unit vectors are
+ *       θ̂ = (cosθ cosφ, cosθ sinφ, -sinθ)
+ *       φ̂ = (-sinφ, cosφ, 0).
+ *   - The lab-frame Stokes convention adopted here is:
+ *       +Q axis  : along -φ̂
+ *       -Q axis  : along -θ̂
+ *       +U/-U    : rotated 45° clockwise from ±Q
+ *       χ        : measured clockwise from +Q towards +U.
+ *
+ * These helpers are used both in scattering and in cyclosynchrotron
+ * rebinning to ensure consistent polarisation geometry.
+ */
+/* Construct spherical-coordinate unit vectors for a given (theta, phi).
+ *
+ * theta: polar angle in radians (0 at +z, π at -z).
+ * phi  : azimuthal angle in radians (0 along +x, π/2 along +y).
+ *
+ * Outputs:
+ *   k[3]       : unit propagation direction (radial)
+ *                k = (sinθ cosφ, sinθ sinφ, cosθ)
+ *   e_theta[3] : polar unit vector
+ *                θ̂ = (cosθ cosφ, cosθ sinφ, -sinθ)
+ *   e_phi[3]   : azimuthal unit vector
+ *                φ̂ = (-sinφ, cosφ, 0)
+ *
+ * This matches the standard physics convention for spherical coordinates
+ * and is the basis used to define the lab-frame Stokes plane and axes.
+ */
+static inline void spherical_basis(double theta, double phi,
+                                   double k[3],
+                                   double e_theta[3],
+                                   double e_phi[3])
+{
+    /* Propagation direction k̂ */
+    k[0] = sin(theta) * cos(phi);
+    k[1] = sin(theta) * sin(phi);
+    k[2] = cos(theta);
+
+    /* Polar unit vector θ̂ */
+    e_theta[0] = cos(theta) * cos(phi);
+    e_theta[1] = cos(theta) * sin(phi);
+    e_theta[2] = -sin(theta);
+
+    /* Azimuthal unit vector φ̂ */
+    e_phi[0] = -sin(phi);
+    e_phi[1] =  cos(phi);
+    e_phi[2] =  0.0;
+}
+
+/* Project a 3‑vector v onto the plane orthogonal to k and normalise it.
+ *
+ * Inputs:
+ *   k[3]    : unit propagation direction (|k| = 1).
+ *   v[3]    : arbitrary vector (e.g. candidate +Q axis).
+ *
+ * Output:
+ *   eQ_out[3] : unit vector equal to the normalised projection of v
+ *               into the plane orthogonal to k.
+ *
+ * Return value:
+ *   norm of the unnormalised projection. If this is < tol, the
+ *   projection is numerically degenerate (v nearly parallel to k),
+ *   and eQ_out is left as the unnormalised projection.
+ */
+static inline double project_axis_onto_plane(const double k[3],
+                                             const double v[3],
+                                             double eQ_out[3])
+{
+    double dot_vk = v[0]*k[0] + v[1]*k[1] + v[2]*k[2];
+
+    eQ_out[0] = v[0] - dot_vk * k[0];
+    eQ_out[1] = v[1] - dot_vk * k[1];
+    eQ_out[2] = v[2] - dot_vk * k[2];
+
+    double norm = sqrt(eQ_out[0]*eQ_out[0] +
+                       eQ_out[1]*eQ_out[1] +
+                       eQ_out[2]*eQ_out[2]);
+
+    if (norm > 0.0)
+    {
+        eQ_out[0] /= norm;
+        eQ_out[1] /= norm;
+        eQ_out[2] /= norm;
+    }
+
+    return norm;
+}
+
+/* Compute the signed rotation angle delta that takes the "old" +Q axis
+ * eQ_old into the "new" +Q axis eQ_new by a right‑handed rotation
+ * about the propagation direction k.
+ *
+ * Requirements:
+ *   |k| = 1, k · eQ_old = 0, k · eQ_new = 0, and both eQ_* are unit.
+ *
+ * Result:
+ *   cos(delta) = eQ_old · eQ_new
+ *   sin(delta) = (eQ_old × eQ_new) · k
+ *
+ * delta can be passed to the standard Mueller Stokes rotation:
+ *
+ *   M(delta) =
+ *     [1  0           0           0]
+ *     [0  cos 2δ   -sin 2δ        0]
+ *     [0  sin 2δ    cos 2δ        0]
+ *     [0  0           0           1]
+ *
+ * to rotate (I,Q,U,V) between the two bases.
+ */
+static inline double stokes_plane_rotation_angle(const double k[3],
+                                                 const double eQ_old[3],
+                                                 const double eQ_new[3])
+{
+    /* cos(delta) from dot product */
+    double cosd = eQ_old[0]*eQ_new[0] +
+                  eQ_old[1]*eQ_new[1] +
+                  eQ_old[2]*eQ_new[2];
+
+    /* cross product for sin(delta): (eQ_old × eQ_new) · k */
+    double cx = eQ_old[1]*eQ_new[2] - eQ_old[2]*eQ_new[1];
+    double cy = eQ_old[2]*eQ_new[0] - eQ_old[0]*eQ_new[2];
+    double cz = eQ_old[0]*eQ_new[1] - eQ_old[1]*eQ_new[0];
+
+    double sind = cx*k[0] + cy*k[1] + cz*k[2];
+
+    return atan2(sind, cosd);
+}
+
 
 double calcCyclotronFreq(double magnetic_field)
 {
@@ -433,6 +568,116 @@ static void free_bin_stats(struct BinStats *stats)
     free(stats);
 }
 
+/* Initialise per-bin angular metadata and cached Stokes basis axes.
+ *
+ * For each (theta,phi) bin in the θ–φ histogram, we:
+ *   - take the midpoint of the θ and φ ranges as (theta_bin, phi_bin),
+ *   - construct the spherical basis at that direction,
+ *   - set eQ_bin = -phi_hat(theta_bin, phi_bin),
+ *   - set eU_bin = -theta_hat(theta_bin, phi_bin).
+ *
+ * These define the common lab-frame Stokes basis for all photons
+ * assigned to this BinStats entry.
+ *
+ * Assumes:
+ *   - params->num_bins_theta and params->num_bins_phi describe the
+ *     angular subdivision used in calculate_bin_index(...).
+ *   - calculate_bin_index(idx_x_dummy, idx_y_theta, idx_z_phi, params)
+ *     maps (θ,φ) indices to the correct BinStats index for all energy
+ *     bins sharing that angular bin. It is fine for multiple energy
+ *     bins to share the same theta_bin/phi_bin/eQ_bin/eU_bin.
+ */
+static void init_bin_stats(struct BinStats *stats,
+                           gsl_histogram2d *h_theta_phi,
+                           const struct BinningParams *params,
+                           FILE *fPtr)
+{
+    for (int by = 0; by < params->num_bins_theta; ++by)
+    {
+        double theta_min, theta_max;
+        gsl_histogram2d_get_xrange(h_theta_phi, by, &theta_min, &theta_max);
+        double theta_c = 0.5 * (theta_min + theta_max);
+
+        #if DIMENSIONS == THREE
+        for (int bz = 0; bz < params->num_bins_phi; ++bz)
+        {
+            double phi_min, phi_max;
+            gsl_histogram2d_get_yrange(h_theta_phi, bz, &phi_min, &phi_max);
+            double phi_c = 0.5 * (phi_min + phi_max);
+
+            int bin_idx = calculate_bin_index(/* idx_x_dummy */ 0,
+                                              /* idx_y_theta */ by,
+                                              /* idx_z_phi   */ bz,
+                                              params);
+            if (bin_idx < 0 || bin_idx >= params->total_bins)
+            {
+                fprintf(fPtr,
+                        "ERROR: init_bin_stats: invalid bin_idx %d for (by=%d, bz=%d)\n",
+                        bin_idx, by, bz);
+                fflush(fPtr);
+                exit(1);
+            }
+
+            struct BinStats *s = &stats[bin_idx];
+
+            s->theta_bin = theta_c;
+            s->phi_bin   = phi_c;
+
+            double k_bin[3], e_theta_bin[3], e_phi_bin[3];
+            spherical_basis(theta_c, phi_c, k_bin, e_theta_bin, e_phi_bin);
+
+            /* Bin +Q axis: -φ̂ */
+            s->eQ_bin[0] = -e_phi_bin[0];
+            s->eQ_bin[1] = -e_phi_bin[1];
+            s->eQ_bin[2] = -e_phi_bin[2];
+
+            /* Bin -Q axis: -θ̂ */
+            s->eU_bin[0] = -e_theta_bin[0];
+            s->eU_bin[1] = -e_theta_bin[1];
+            s->eU_bin[2] = -e_theta_bin[2];
+        }
+        #else /* DIMENSIONS == TWO: axisymmetric in φ */
+        {
+            double phi_c = 0.0;
+            int bz = 0;
+            int bin_idx = calculate_bin_index(/* idx_x_dummy */ 0,
+                                              /* idx_y_theta */ by,
+                                              /* idx_z_phi   */ bz,
+                                              params);
+            if (bin_idx < 0 || bin_idx >= params->total_bins)
+            {
+                fprintf(fPtr,
+                        "ERROR: init_bin_stats (2D): invalid bin_idx %d for (by=%d)\n",
+                        bin_idx, by);
+                fflush(fPtr);
+                exit(1);
+            }
+
+            struct BinStats *s = &stats[bin_idx];
+
+            s->theta_bin = theta_c;
+            s->phi_bin   = phi_c;
+
+            double k_bin[3], e_theta_bin[3], e_phi_bin[3];
+            spherical_basis(theta_c, phi_c, k_bin, e_theta_bin, e_phi_bin);
+
+            s->eQ_bin[0] = -e_phi_bin[0];
+            s->eQ_bin[1] = -e_phi_bin[1];
+            s->eQ_bin[2] = -e_phi_bin[2];
+
+            s->eU_bin[0] = -e_theta_bin[0];
+            s->eU_bin[1] = -e_theta_bin[1];
+            s->eU_bin[2] = -e_theta_bin[2];
+        }
+        #endif
+    }
+
+    /* Note: weighted_* and total_weight should be zeroed by the caller
+     * before the first accumulation; this routine only sets geometric
+     * metadata (theta_bin, phi_bin, eQ_bin, eU_bin).
+     */
+}
+
 /* Helper: Calculate safe bin index with bounds checking */
 static int calculate_bin_index(int x, int y, int z, const struct BinningParams *params)
 {
@@ -449,8 +694,14 @@ static int calculate_bin_index(int x, int y, int z, const struct BinningParams *
     #endif
 }
 
-/* Helper: Accumulate weighted statistics for each bin */
-static int accumulate_bin_statistics(const struct photonList *photon_list, struct BinStats *stats, gsl_histogram2d *h_energy_theta, gsl_histogram2d *h_energy_phi, gsl_histogram2d *h_theta_phi, const struct BinningParams *params, char photon_type, FILE *fPtr)
+static int accumulate_bin_statistics(const struct photonList *photon_list,
+                                     struct BinStats *stats,
+                                     gsl_histogram2d *h_energy_theta,
+                                     gsl_histogram2d *h_energy_phi,
+                                     gsl_histogram2d *h_theta_phi,
+                                     const struct BinningParams *params,
+                                     char photon_type,
+                                     FILE *fPtr)
 {
     for (int i = 0; i < photon_list->list_capacity; i++)
     {
@@ -485,69 +736,7 @@ static int accumulate_bin_statistics(const struct photonList *photon_list, struc
             s->weighted_r += r * ph->weight;
             s->weighted_theta += theta * ph->weight;
             s->weighted_phi_offset += (atan2(ph->p2, ph->p1) - atan2(ph->r1, ph->r0)) * RAD_TO_DEG * ph->weight;
-            
-            /* --- Rotate (Q,U)=(s1,s2) into the bin's COMMON polarization frame
-             *     before accumulating. I (s0) and V (s3) are rotation-invariant.
-             *     The common reference axis is the projection of global z-hat onto
-             *     the plane perpendicular to this photon's propagation direction k,
-             *     identical for every photon in the bin, so the summed Q,U are
-             *     frame-consistent. Only s1,s2 are affected: geometry, momentum,
-             *     position, scattering and spectrum are untouched. --- */
-            double s_rot[4] = { ph->s0, ph->s1, ph->s2, ph->s3 };
-
-            /* propagation direction k (unit) */
-            double kx = ph->p1 / ph->p0;
-            double ky = ph->p2 / ph->p0;
-            double kz = ph->p3 / ph->p0;
-
-            /* common reference axis e_ref = (z_hat - (z_hat.k) k), projection of
-             * global z onto plane perp. to k; this is the same construction used
-             * for the observer-frame rotation in ProcessMCRaT (Lundman convention) */
-            double zdotk = kz;                      /* z_hat = (0,0,1) */
-            double ex = 0.0 - zdotk * kx;
-            double ey = 0.0 - zdotk * ky;
-            double ez = 1.0 - zdotk * kz;
-            double enorm = sqrt(ex*ex + ey*ey + ez*ez);
-
-            double delta = 0.0;
-            if (enorm > 1e-12)   /* if k is parallel to z, projection is degenerate: skip rotation (delta=0) */
-            {
-                ex /= enorm; ey /= enorm; ez /= enorm;
-
-                /* MCRaT's per-photon polarization reference axis is the projection
-                 * of global x-hat onto the plane perp. to k (same convention as the
-                 * stored s1,s2 basis). Build it the same way: */
-                double xdotk = kx;                  /* x_hat = (1,0,0) */
-                double fx = 1.0 - xdotk * kx;
-                double fy = 0.0 - xdotk * ky;
-                double fz = 0.0 - xdotk * kz;
-                double fnorm = sqrt(fx*fx + fy*fy + fz*fz);
-
-                if (fnorm > 1e-12)
-                {
-                    fx /= fnorm; fy /= fnorm; fz /= fnorm;
-
-                    /* signed angle delta from the photon's own basis axis f to the
-                     * common axis e, measured about k:
-                     *   cos(delta) = e . f
-                     *   sin(delta) = (f x e) . k                                   */
-                    double cosd = ex*fx + ey*fy + ez*fz;
-                    double crossx = fy*ez - fz*ey;
-                    double crossy = fz*ex - fx*ez;
-                    double crossz = fx*ey - fy*ex;
-                    double sind = crossx*kx + crossy*ky + crossz*kz;
-                    delta = atan2(sind, cosd);
-                }
-            }
-
-            /* apply the existing Mueller rotation by delta to the local copy */
-            mullerMatrixRotation(delta, s_rot, fPtr);
-
-            s->weighted_stokes[0] += s_rot[0] * ph->weight;
-            s->weighted_stokes[1] += s_rot[1] * ph->weight;
-            s->weighted_stokes[2] += s_rot[2] * ph->weight;
-            s->weighted_stokes[3] += s_rot[3] * ph->weight;
-            
+                        
             s->weighted_scatt_count += ph->num_scatt * ph->weight;
             s->total_weight += ph->weight;
             
@@ -561,14 +750,108 @@ static int accumulate_bin_statistics(const struct photonList *photon_list, struc
             #if DIMENSIONS == THREE
                 s->weighted_phi_pos += phi * ph->weight;
             #endif
+            
+            /* --- (3) Stokes rotation: photon local basis -> bin basis --- */
+
+            /* Local copy of normalised Stokes (S0,S1,S2,S3). By convention,
+             * these are in the photon’s own Stokes plane where:
+             *   +Q_i axis  : along -phi_hat(theta_i, phi_i)
+             *   -Q_i axis  : along -theta_hat(theta_i, phi_i)
+             */
+            double s_rot[4] = { ph->s0, ph->s1, ph->s2, ph->s3 };
+
+            /* Photon direction k_i (unit) from 4-momentum */
+            double k_i[3];
+            k_i[0] = ph->p1 / ph->p0;
+            k_i[1] = ph->p2 / ph->p0;
+            k_i[2] = ph->p3 / ph->p0;
+
+            /* Momentum angles in radians */
+            double theta_i = acos(k_i[2]);
+            double phi_i   = atan2(k_i[1], k_i[0]);
+
+            /* Photon spherical basis */
+            double k_check[3], e_theta_i[3], e_phi_i[3];
+            spherical_basis(theta_i, phi_i, k_check, e_theta_i, e_phi_i);
+
+            /* Photon local +Q axis: eQ_i = -φ̂_i */
+            double eQ_i[3];
+            eQ_i[0] = -e_phi_i[0];
+            eQ_i[1] = -e_phi_i[1];
+            eQ_i[2] = -e_phi_i[2];
+
+            /* Bin +Q axis in lab: eQ_bin = -φ̂(theta_bin, phi_bin) cached in BinStats */
+            double eQ_bin[3];
+            eQ_bin[0] = s->eQ_bin[0];
+            eQ_bin[1] = s->eQ_bin[1];
+            eQ_bin[2] = s->eQ_bin[2];
+
+            /* Project bin +Q axis into photon’s polarisation plane (⊥ k_i) */
+            double eQ_bin_proj[3];
+            double norm_proj = project_axis_onto_plane(k_i, eQ_bin, eQ_bin_proj);
+
+            double delta_i = 0.0;
+            if (norm_proj > 1e-12)
+            {
+                /* Angle from photon’s local +Q (eQ_i) to bin +Q in photon plane */
+                delta_i = stokes_plane_rotation_angle(k_i, eQ_i, eQ_bin_proj);
+            }
+
+            /* Rotate Stokes into bin basis using Mueller matrix M(delta_i) */
+            mullerMatrixRotation(delta_i, s_rot, fPtr);
+            
+            s->weighted_stokes[0] += s_rot[0] * ph->weight;
+            s->weighted_stokes[1] += s_rot[1] * ph->weight;
+            s->weighted_stokes[2] += s_rot[2] * ph->weight;
+            s->weighted_stokes[3] += s_rot[3] * ph->weight;
+
+            
         }
     }
     
     return 1;
 }
 
-/* Helper: Create rebinned photons from accumulated statistics */
-static int create_rebinned_photons(struct photonList *photon_list, const struct BinStats *stats, const struct BinningParams *params, int synch_photon_count, char photon_type, FILE *fPtr)
+/* Create rebinned photons from per-bin statistics, preserving the
+ * existing practice of setting the rebinned momentum direction from
+ * the weighted-average momentum angles (avg_theta_dir, avg_phi_dir),
+ * while ensuring that the rebinned Stokes parameters are expressed in
+ * the lab-frame Stokes basis attached to the rebinned momentum
+ * direction.
+ *
+ * Geometry:
+ *
+ *   - accumulate_bin_statistics has already rotated each photon’s
+ *     Stokes from its own local basis (+Q_i ∥ -φ̂_i) into the bin’s
+ *     common basis (+Q_bin ∥ -φ̂_bin), and stored weighted_stokes[k]
+ *     in that bin basis.
+ *
+ *   - Here we:
+ *       (1) construct the rebinned photon’s momentum direction
+ *           k_new from the weighted-average momentum angles
+ *           (avg_theta_dir, avg_phi_dir) in exactly the way the
+ *           original code did;
+ *       (2) build the spherical basis at (theta_new, phi_new), giving
+ *           eQ_new = -φ̂(theta_new, phi_new);
+ *       (3) project the bin +Q axis eQ_bin into the rebinned plane ⟂ k_new;
+ *       (4) compute the signed angle Δ rotating the projected bin +Q
+ *           axis into eQ_new about k_new;
+ *       (5) apply the Mueller rotation M(Δ) to the bin-averaged Stokes
+ *           S_k(bin) to obtain S_k(final) in the rebinned photon basis.
+ *
+ * After this, each rebinned photon obeys the lab-frame convention:
+ *
+ *   +Q axis  : along -φ̂(theta_new, phi_new)
+ *   -Q axis  : along -θ̂(theta_new, phi_new)
+ *   +U/-U    : rotated 45° clockwise from ±Q
+ *   χ        : measured clockwise from +Q to +U.
+ */
+static int create_rebinned_photons(struct photonList *photon_list,
+                                   const struct BinStats *stats,
+                                   const struct BinningParams *params,
+                                   int synch_photon_count,
+                                   char photon_type,
+                                   FILE *fPtr)
 {
     struct photon *rebin_ph = calloc(params->total_bins, sizeof(struct photon));
     if (!rebin_ph)
@@ -633,10 +916,75 @@ static int create_rebinned_photons(struct photonList *photon_list, const struct 
             new_ph->r2 = avg_r * cos(avg_theta_pos);
             
             /* Set Stokes parameters */
-            new_ph->s0 = s->weighted_stokes[0] / s->total_weight;
-            new_ph->s1 = s->weighted_stokes[1] / s->total_weight;
-            new_ph->s2 = s->weighted_stokes[2] / s->total_weight;
-            new_ph->s3 = s->weighted_stokes[3] / s->total_weight;
+            //new_ph->s0 = s->weighted_stokes[0] / s->total_weight;
+            //new_ph->s1 = s->weighted_stokes[1] / s->total_weight;
+            //new_ph->s2 = s->weighted_stokes[2] / s->total_weight;
+            //new_ph->s3 = s->weighted_stokes[3] / s->total_weight;
+            /* --- 4. Final Stokes rotation: bin basis -> rebinned photon basis --- */
+
+            /* Bin-averaged normalised Stokes (S0..S3) in bin basis */
+            double S_bin[4];
+            S_bin[0] = s->weighted_stokes[0] / s->total_weight;
+            S_bin[1] = s->weighted_stokes[1] / s->total_weight;
+            S_bin[2] = s->weighted_stokes[2] / s->total_weight;
+            S_bin[3] = s->weighted_stokes[3] / s->total_weight;
+
+            /* Rebinned photon direction k_new_vec (unit), from p/p0 */
+            double k_new_vec[3];
+            k_new_vec[0] = new_ph->p1 / new_ph->p0;
+            k_new_vec[1] = new_ph->p2 / new_ph->p0;
+            k_new_vec[2] = new_ph->p3 / new_ph->p0;
+
+            /* Spherical basis at (theta_new, phi_new) */
+            double k_check[3], e_theta_new[3], e_phi_new[3];
+            spherical_basis(theta_new, phi_new, k_check, e_theta_new, e_phi_new);
+
+            /* New +Q axis for rebinned photon: eQ_new = -φ̂(theta_new, phi_new) */
+            double eQ_new[3];
+            eQ_new[0] = -e_phi_new[0];
+            eQ_new[1] = -e_phi_new[1];
+            eQ_new[2] = -e_phi_new[2];
+
+            /* Bin +Q axis from BinStats: eQ_bin = -φ̂(theta_bin, phi_bin) */
+            double eQ_bin[3];
+            eQ_bin[0] = s->eQ_bin[0];
+            eQ_bin[1] = s->eQ_bin[1];
+            eQ_bin[2] = s->eQ_bin[2];
+
+            /* Project bin +Q axis into the rebinned photon’s polarisation plane */
+            double eQ_bin_proj[3];
+            double norm_proj = project_axis_onto_plane(k_new_vec, eQ_bin, eQ_bin_proj);
+
+            double S_final[4];
+            double delta_final = 0.0;
+
+            if (norm_proj > 1e-12)
+            {
+                /* Angle Δ from projected bin +Q to new +Q, about k_new_vec */
+                delta_final = stokes_plane_rotation_angle(k_new_vec, eQ_bin_proj, eQ_new);
+
+                S_final[0] = S_bin[0];
+                S_final[1] = S_bin[1];
+                S_final[2] = S_bin[2];
+                S_final[3] = S_bin[3];
+
+                /* Rotate Stokes into rebinned photon basis */
+                mullerMatrixRotation(delta_final, S_final, fPtr);
+            }
+            else
+            {
+                /* Degenerate: bases effectively coincide, keep S_bin */
+                S_final[0] = S_bin[0];
+                S_final[1] = S_bin[1];
+                S_final[2] = S_bin[2];
+                S_final[3] = S_bin[3];
+            }
+
+            /* Store final Stokes in rebinned photon’s own lab-frame basis */
+            new_ph->s0 = S_final[0];
+            new_ph->s1 = S_final[1];
+            new_ph->s2 = S_final[2];
+            new_ph->s3 = S_final[3];
             
             /* Set scattering count and other properties */
             new_ph->num_scatt = (int)(s->weighted_scatt_count / s->total_weight + 0.5);
@@ -679,6 +1027,7 @@ static int create_rebinned_photons(struct photonList *photon_list, const struct 
     free(rebin_ph);
     return num_null_rebin_ph;
 }
+
 
 int rebinCyclosynchCompPhotonsByType(struct photonList *photon_list, int *num_cyclosynch_ph_emit, int *scatt_cyclosynch_num_ph, int num_bins_energy, int max_photons, double thread_theta_min, double thread_theta_max, char photon_type, gsl_rng *rand, FILE *fPtr)
 {
@@ -745,6 +1094,9 @@ int rebinCyclosynchCompPhotonsByType(struct photonList *photon_list, int *num_cy
     /* Phase 4: Populate histograms and accumulate statistics */
     if (ret_val == 0)
     {
+        /* initialise per‑bin angular metadata and cached Stokes basis */
+        init_bin_stats(bin_stats, h_theta_phi, &params, fPtr);
+        
         if(!accumulate_bin_statistics(photon_list, bin_stats, h_energy_theta, h_energy_phi, h_theta_phi, &params, photon_type, fPtr))
         {
             ret_val = -1;
