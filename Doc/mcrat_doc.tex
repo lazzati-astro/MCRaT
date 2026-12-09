@@ -72,11 +72,11 @@
 \section{Introduction}
 The Monte Carlo Radiation Transfer (MCRaT; pronounced \textit{Em-Cee-Rat}) code is a next generation radiation transfer code that can be used to analyze the radiation signature expected from astrophysical outflows. The code is written in C and uses the Message Passing Interface (MPI) library for inter-process communication, the Open Multi-Processor (OpenMP) library for intra-node communication, the GNU Scientific Library, and the HDF5 library for parallel I/O.
 
-MCRaT injects photons into a hydro simulation, using the FLASH or the PLUTO codes, and individually propagates and compton scatters the photons through the fluid until the end of the simulation. This process of injection and propagating occurs for a user specified number of times until there are no more photons to be injected. Users can then construct light curves and spectra with the MCRaT calculated results. The hydro simulation used in this version of MCRaT must be in 2D, however, the photon propagation and scattering is done in 3D by assuming cylindrical symmetry.
+MCRaT injects photons into a hydro simulation, using the FLASH or PLUTO codes, and individually propagates and compton scatters the photons through the fluid until the end of the simulation. This process of injection and propagating occurs for a user specified number of times until there are no more photons to be injected. Users can then construct light curves and spectra with the MCRaT calculated results. The hydro simulation used in this version of MCRaT can be in 3D or 2D, though the photon propagation and scattering is always done in 3D by assuming cylindrical symmetry for the 2D case.
 
 The code was initially written in python by Dr.\ Davide Lazzati as a proof of concept. The code was then translated into C by Tyler Parsotan and made to use the OpenMP, MPI, HDF5, and GNU Scientific libraries. MCRaT is highly parallelized and is easy to set up and use.
 
-There are also python files with documented functions to process the MCRaT output located at: \url{https://github.com/parsotat/ProcessMCRaT}.
+There is also the ProcessMCRaT python package with documented functions to process the MCRaT output located at: \url{https://github.com/parsotat/ProcessMCRaT}.
 
 In using MCRaT and the ProcessMCRaT codes, we ask that you cite the following papers: \cite{MCRaT, parsotan_mcrat, parsotan_var, parsotan_polarization}.
 
@@ -100,7 +100,7 @@ Once the required libraries have been installed, the current MCRaT code can be d
 The Makefile has to be configured for a variety of specifics related to the user's system. The \texttt{CC} option in the makefile can be changed to the user's compiler of choice such as gcc or icc. The \texttt{HDF\_INSTALL} line is set to the directory that the HDF5 library is installed in. The \texttt{EXTLIB} line is set to the directories of any external libraries that the user may have. For example, if the GSL library cannot be found by the compiler, the user can put the directory of the library in this line of the Makefile in order to properly compile MCRaT. The \texttt{CFLAGS} feeds any compiler options to the compiler such as optimizations, and the switch to compile MCRaT with OpenMP capabilities, which is necessary to exploiting the hybrid parallelization available in the code. If the user is using gcc, the \texttt{-fopenmp} does not need to be changed, however, if the user is using icc, \texttt{-fopenmp} needs to be changed to \texttt{-qopenmp}. The \texttt{INCLUDE} line can be changed to include any \texttt{include/} directories to help the compiler, and the same for the \texttt{LIBSHDF} in relation to any shared libraries. The \texttt{LIB}, \texttt{DEPS}, and \texttt{OBJ} lines should not need to be changed. Once the lines in the Makefile appropriately reflect the users configurations, typing \texttt{make} and \texttt{make MERGE} should properly compile the MCRaT code as well as its post-processing code, \texttt{MERGE}.
 
 \subsection{The mcrat\_input.h file}
-Once compilation is successful, the user will need to decide where MCRaT's output will go. The user needs to make a directory within the directory that contains the hydro simulation frames. This subdirectory is where the parameter file for MCRaT must be placed. This is the same directory in which MCRaT will do all of its work, including making its own directories and output files within the aforementioned directories. Once this directory is created, the user must modify the \texttt{mcrat\_input.h} file in order for the code to know where to find all the hydro files and the MCRaT parameter file. The constant \texttt{FILEPATH} should be modified with the directory of the flash simulation files while the constant \texttt{FILEROOT} should contain the name of the hydro simulation files without any frame numbers. Since the FLASH and PLUTO-CHOMBO simulation files are typically hdf5 files, MCRaT not need the file extension explicitly. The constant \texttt{MC\_PATH} should be the name of the directory, located within the \texttt{FILEPATH} directory, that holds the MCRaT parameter file named \texttt{mc.par}. An example file structure, with the values for each variable in MCRaT, is shown below: \\
+Once compilation is successful, the user will need to decide where MCRaT's output will go. The user needs to make a directory within the directory that contains the hydro simulation frames. This subdirectory is where the parameter file for MCRaT must be placed. This is the same directory in which MCRaT will do all of its work, including making its own directories and output files within the aforementioned directories. Once this directory is created, the user must modify the \texttt{mcrat\_input.h} file in order for the code to know where to find all the hydro files and the MCRaT parameter file. The constant \texttt{FILEPATH} should be modified with the directory of the hydro simulation files while the constant \texttt{FILEROOT} should contain the name of the hydro simulation files without any frame numbers. Since the FLASH and PLUTO-CHOMBO simulation files are typically hdf5 files, MCRaT does not need the file extension explicitly. The constant \texttt{MC\_PATH} should be the name of the directory, located within the \texttt{FILEPATH} directory, that holds the MCRaT parameter file named \texttt{mc.par}. An example file structure, with the values for each variable in MCRaT, is shown below: \\
 \begin{figure}[h!]
 \dirtree{%
 .1 /dir/to/hydro/simulation/ (\texttt{FILEPATH}).
@@ -114,9 +114,9 @@ The other variable that can be changed in MCRaT is \texttt{SIMULATION\_TYPE} whi
 
 Additionally, there are a number of switches that the user can specify to the program to tell it whether they want to consider the effects of polarization, with the \texttt{STOKES\_SWITCH}, and one that specifies whether the user wants MCRaT to save the comoving 4 momenta of each photon, with the \texttt{COMV\_SWITCH}. These switches can be set to \texttt{OFF}, which means do not save the comoving 4 momenta and/or save and consider the effects of polarization, or they can be set to \texttt{ON}, which tells the program to consider polarization and/or save the stokes parameter associated with each photon or save each photon's 4 momentum.
 
-The \texttt{SIM\_SWITCH} tells MCRaT what hydro simulation is being used. The options are \texttt{FLASH} and \texttt{PLUTO\_CHOMBO}, for the FLASH hydrodynamic code and the PLUTO hydro code with CHOMBO AMR respectively. The switch \texttt{DIM\_SWITCH} tells MCRaT the dimensionality of the hydro simulation that is used. This switch can be set to \texttt{TWO}, for 2D, \texttt{TWO\_POINT\_FIVE}, for 2.5D, or \texttt{THREE}, for 3D. The geometry can also be specified through the \texttt{GEOMETRY} define statement. The options are \texttt{SPHERICAL}, \texttt{CARTESIAN}, \texttt{CYLINDRICAL}, and \texttt{POLAR}. The length, pressure, and density scales of the hydro simulation also has to be specified by setting the values of \texttt{HYDRO\_L\_SCALE}, \texttt{HYDRO\_P\_SCALE}, and \texttt{HYDRO\_D\_SCALE}, respectively, to the normalization that is used in the hydro simulation.
+The \texttt{SIM\_SWITCH} tells MCRaT what hydro simulation is being used. The options are \texttt{FLASH} and \texttt{PLUTO}, for the FLASH hydrodynamic code and the PLUTO hydro code saved in the DBL file format and PLUTO with CHOMBO AMR respectively. The switch \texttt{DIM\_SWITCH} tells MCRaT the dimensionality of the hydro simulation that is used. This switch can be set to \texttt{TWO}, for 2D, \texttt{TWO\_POINT\_FIVE}, for 2.5D, or \texttt{THREE}, for 3D. The geometry can also be specified through the \texttt{GEOMETRY} define statement. The options are \texttt{SPHERICAL}, \texttt{CARTESIAN}, \texttt{CYLINDRICAL}, and \texttt{POLAR}. The length, pressure, and density scales of the hydro simulation also has to be specified by setting the values of \texttt{HYDRO\_L\_SCALE}, \texttt{HYDRO\_P\_SCALE}, and \texttt{HYDRO\_D\_SCALE}, respectively, to the normalization that is used in the hydro simulation.
 
-In order to enable the consideration of thermal synchrotron photons in the MCRaT simulation the \texttt{CYCLOSYNCHROTRON\_SWITCH} needs to be set to \texttt{ON}, otherwise this switch should be set to \texttt{OFF}. If it is set to be \texttt{ON}, the user needs to define other variables. One variable that needs to be defined is \texttt{CYCLOSYNCHROTRON\_REBIN\_E\_PERC} which provides MCRaT with an upper limit for the number of synchrotron photons to emit. This quantity is calculated as the percentage of the maximum number of photons the user wants injected (see the \texttt{[MCRaT Photon Block]} portion of the example mc.par file in section \ref{mc.par}). If \texttt{CYCLOSYNCHROTRON\_REBIN\_E\_PERC} is set to 0.5 and the value of the 17$^\textrm{th}$ line is 3000, the upper limit for the number of synchrotron emitted photons is 1500. This variable also defines the number of energy bins that MCRaT will create when it rebins the synchrotron photons, thus in the aforementioned example, the number of energy bins that the photons will be rebinned into is 1500 as well. MCRaT will also rebin the photons into spatial bins and the size of these bins are specified using the \texttt{CYCLOSYNCHROTRON\_REBIN\_ANG} variable which has units of degrees. In considering synchrotron emission, the user needs to specify how the magnetic field is calculated. This is done through the \texttt{B\_FIELD\_CALC} switch which can be set to: \texttt{INTERNAL\_E}, where the magnetic energy density is set equal to the internal energy of the outflow, \texttt{TOTAL\_E}, where the magnetic field is calculated from the total energy of the outflow, or \texttt{SIMULATION} where the code uses the magnitude of the magnetic field that is acquired from a simulation. If \texttt{B\_FIELD\_CALC} is set to \texttt{TOTAL\_E} or \texttt{INTERNAL\_E}, the user needs to set the \texttt{EPSILON\_B} switch, which represents the fraction of the total outflow energy that is in the magnetic field. More information about the implementation of thermal synchrotron emission in the algorithm of the code can be found in section \ref{algorithm}. More information regarding the physics of the implementation of thermal synchrotron emission and absorption can be found in section \ref{cyclo-synch}. MCRaT also provides a non-thermal synchrotron capability, enabled with \texttt{SYNCHROTRON\_SWITCH} ON together with a power-law \texttt{NONTHERMAL\_E\_DIST} and the associated electron-distribution and scattering-bias macros. Because this capability is substantial, its switches and their required companions are documented together in Section \ref{sec:operation}; the parameter table below lists them for completeness.
+In order to enable the consideration of thermal synchrotron photons in the MCRaT simulation the \texttt{CYCLOSYNCHROTRON\_SWITCH} needs to be set to \texttt{ON}, otherwise this switch should be set to \texttt{OFF}. If it is set to be \texttt{ON}, the user needs to define other variables. One variable that needs to be defined is \texttt{CYCLOSYNCHROTRON\_REBIN\_E\_PERC} which provides MCRaT with an upper limit for the number of synchrotron photons to emit. This quantity is calculated as the percentage of the maximum number of photons the user wants injected (see the \texttt{[MCRaT Photon Block]} portion of the example mc.par file in section \ref{mc.par}). If \texttt{CYCLOSYNCHROTRON\_REBIN\_E\_PERC} is set to 0.5 and the value of the 17$^\textrm{th}$ line is 3000, the upper limit for the number of cyclo-synchrotron emitted photons is 1500. This variable also defines the number of energy bins that MCRaT will create when it rebins the cyclo-synchrotron photons, thus in the aforementioned example, the number of energy bins that the photons will be rebinned into is 1500 as well. MCRaT will also rebin the photons into spatial bins and the size of these bins are specified using the \texttt{CYCLOSYNCHROTRON\_REBIN\_ANG} variable which has units of degrees. In considering cyclo-synchrotron emission, the user needs to specify how the magnetic field is calculated. This is done through the \texttt{B\_FIELD\_CALC} switch which can be set to: \texttt{INTERNAL\_E}, where the magnetic energy density is set equal to the internal energy of the outflow, \texttt{TOTAL\_E}, where the magnetic field is calculated from the total energy of the outflow, or \texttt{SIMULATION} where the code uses the magnitude of the magnetic field that is acquired from a simulation. If \texttt{B\_FIELD\_CALC} is set to \texttt{TOTAL\_E} or \texttt{INTERNAL\_E}, the user needs to set the \texttt{EPSILON\_B} switch, which represents the fraction of the specified energy type that is in the magnetic field. More information about the implementation of thermal synchrotron emission in the algorithm of the code can be found in section \ref{algorithm}. More information regarding the physics of the implementation of thermal synchrotron emission and absorption can be found in section \ref{cyclo-synch}. MCRaT also provides a non-thermal synchrotron capability, enabled with \texttt{SYNCHROTRON\_SWITCH} ON together with a power-law \texttt{NONTHERMAL\_E\_DIST} and the associated electron-distribution and scattering-bias macros. Because this capability is substantial, its switches and their required companions are documented together in Section \ref{sec:operation}; the parameter table below lists them for completeness.
 
 Another helpful switch is the \texttt{SAVE\_TYPE} switch, which tells MCRaT to include the photon type in the saved datasets. 
 
@@ -135,7 +135,7 @@ The parameters that can be set and the appropriate values that each parameter ca
 	Parameter & Acceptable Values \\
 	\hline
 	\endhead
-SIMULATION\_TYPE & SCIENCE,\newline CYLINDRICAL\_OUTFLOW, \newline SPHERICAL\_OUTFLOW, \newline STRUCTURED\_SPHERICAL\_OUTFLOW \\ 
+SIMULATION\_TYPE & SCIENCE,\newline CYLINDRICAL\_OUTFLOW, \newline SPHERICAL\_OUTFLOW, \newline STRUCTURED\_SPHERICAL\_OUTFLOW \newline CUSTOM\_OUTFLOW\\ 
 \hline 
 FILEPATH & ``/dir/to/hydro/simulation/ '' \\ 
 \hline 
@@ -143,7 +143,7 @@ FILEROOT & ``example\_hydro\_file\_name '' \\
 \hline 
 MC\_PATH & ``dir\_with\_MCRaT\_parameter\_file/'' \\ 
 \hline 
-SIM\_SWITCH & FLASH, PLUTO\_CHOMBO \\ 
+SIM\_SWITCH & FLASH, PLUTO, PLUTO\_CHOMBO \\ 
 \hline 
 STOKES\_SWITCH & ON, OFF (Defaults to OFF) \\ 
 \hline 
@@ -164,6 +164,8 @@ MCPAR & ``mcpar\_filename.par'' \\
 CYCLOSYNCHROTRON\_SWITCH & ON, OFF (Defaults to OFF)\\
 \hline 
 SYNCHROTRON\_SWITCH & ON, OFF (Defaults to OFF)\\
+\hline
+PHOTON\_DENSITY\_COEFF &  Default of 1, user needs to set this when they are injecting a custom spectrum to calculate the number density of emitted photons\\
 \hline
 \hline
 If CYCLOSYNCHROTRON\_SWITCH is ON: & \\
@@ -238,7 +240,7 @@ EPSILON\_B & (0.0, 1.0] (Default is 0.5)\\
 
 [MCRaT Photon Block]
 
-b		# Type of spectrum we inject with, w=wien b=blackbody, c=custom spectrum
+b		# Type of spectrum we inject with, w=wien b=blackbody, s=synchrotron, c=custom spectrum
 1000		# Min number of photons
 5000		# Max number of photons
 
@@ -271,7 +273,7 @@ Cylindrical & (r,z) & - \\
 \end{tabular}
 \end{figure}
 
-The second block, called the \texttt{[MCRaT Injection Angles Block]}, tells \mcrat{} what angle ranges (in degrees) it should consider when injecting photons, as provided by the first two lines of the block, and what radii to inject photons for each angle range. The third line of this block denotes the number of angle ranges. In this example, we want \mcrat{} to inject photons from 0$\circ$-6$\circ$ and we want there to be 3 angle bins. For each angle bin, we provide the frame from which the photon injections will start, $\mathrm{f_{start}}$, the number of frames that we will inject photons into, df, and the radius where the photons will be injected in the frame, $R_\mathrm{inj}$. Thus, in the example provided, there have to be 3 numbers provided in each of the last 3 lines of the block. If we wanted N angle bins, then the next 3 lines should contain N numbers for each angle bin. Each number needs to be separated by a space.
+The second block, called the \texttt{[MCRaT Injection Angles Block]}, tells \mcrat{} what angle ranges (in degrees) it should consider when injecting photons, as provided by the first two lines of the block, and what radii to inject photons for each angle range. The third line of this block denotes the number of angle ranges. In this example, we want \mcrat{} to inject photons from 0$^\circ$-6$^\circ$ and we want there to be 3 angle bins. For each angle bin, we provide the frame from which the photon injections will start, $\mathrm{f_{start}}$, the number of frames that we will inject photons into, df, and the radius where the photons will be injected in the frame, $R_\mathrm{inj}$. Thus, in the example provided, there have to be 3 numbers provided in each of the last 3 lines of the block. If we wanted N angle bins, then the next 3 lines should contain N numbers for each angle bin. Each number needs to be separated by a space.
 
 These last 3 lines dictate what time in the simulation you begin injecting photons. This is calculated as 
 \[
@@ -283,13 +285,13 @@ t_\mathrm{end}=\frac{\mathrm{f_{start}}+\mathrm{df}}{\mathrm{fps}}-\frac{R_\math
 \]
 These calculations are the same for photons injected at all angles. The number of angle bins and the number of frames that photons will be injected into (for each angle bin) are important for \mcrat{}'s parallelism. This will be covered in the next section. 
 
-In the next block, labeled \texttt{[MCRaT Photon Block]}, we specify the initial condition of the \mcrat{} simulation and the number of photons that we want \mcrat{} to consider. The first line denotes whether we want the injected photons to be drawn from a blackbody or Wien spectrum, based on the optical depth being either $\gtrsim 10^3$ or $\sim 100$, respectively. A third option selects the user-defined custom spectrum (Section \ref{custom_spectrum}); see that section for the behaviour of \texttt{custom\_photon\_sampler}. The next two lines specify the minimum and maximum number of photons that \mcrat{} injects into a given frame, which helps to balance Poisson error from the Monte Carlo method with the run time of the \mcrat{} code. 
+In the next block, labeled \texttt{[MCRaT Photon Block]}, we specify the initial condition of the \mcrat{} simulation and the number of photons that we want \mcrat{} to consider. The first line denotes whether we want the injected photons to be drawn from a blackbody or Wien spectrum, based on the optical depth being either $\gtrsim 10^3$ or $\sim 100$, respectively. A third option selects the user-defined custom spectrum (Section \ref{custom_spectrum}); see that section for the behaviour of \texttt{custom\_photon\_sampler}. MCRaT also allows for the injected photons to be a combination of both a wien+synchrotron, blackbody+synchrotron, and custom+synchrotron by setting this line to be \texttt{x}, \texttt{y}, and \texttt{z} respectively.  The next two lines specify the minimum and maximum number of photons that \mcrat{} injects into a given frame, which helps to balance Poisson error from the Monte Carlo method with the run time of the \mcrat{} code. 
 
 The final block allows the user to continue the \mcrat{} code from a previous point, if the value is set to ``c'', or it allows the user to initalize (by erasing the full working directory of \mcrat{}) or start a simulation by setting it to ``i''. \hl{\bf This is an important parameter to check to prevent accidentally erasing work that has already been done.}
 
 
 \subsection{Understanding \mcrat{}'s Parallelism}
-The first step that \mcrat{} takes in breaking up the problem is breaking it up into pieces based on the range of angles that photons will be injected into, which the user specifies in the \texttt{[MCRaT Injection Angles Block]} in the \texttt{mc.par} file. As the example \texttt{mc.par} above shows, \mcrat{} will break up the problem into 3 pieces initially. Then, for each angle range ($0^\circ-2^\circ$, $2^\circ-4^\circ$, etc.) the code will then break up the problem based upon how many times photons will be injected, which is 1 plus the values provided in the \texttt{mc.par} file; this is because the photons are injected in the frames $[\mathrm{f_{start}}, \mathrm{f_{start}}+1, ..., \mathrm{f_{start}}+\mathrm{df}-1, \mathrm{f_{start}}+\mathrm{df}]$, which gives us this n+1 behavior. These pieces of information are important for understanding how the processes are divided with \mcrat{}. An example will be given in the next section.
+The first step that \mcrat{} takes in breaking up the problem is by breaking it up into pieces based on the range of angles that photons will be injected into, which the user specifies in the \texttt{[MCRaT Injection Angles Block]} in the \texttt{mc.par} file. As the example \texttt{mc.par} above shows, \mcrat{} will break up the problem into 3 pieces initially. Then, for each angle range ($0^\circ-2^\circ$, $2^\circ-4^\circ$, etc.) the code will then break up the problem based upon how many times photons will be injected, which is 1 plus the values provided in the \texttt{mc.par} file; this is because the photons are injected in the frames $[\mathrm{f_{start}}, \mathrm{f_{start}}+1, ..., \mathrm{f_{start}}+\mathrm{df}-1, \mathrm{f_{start}}+\mathrm{df}]$, which gives us this n+1 behavior. These pieces of information are important for understanding how the processes are divided with \mcrat{}. An example will be given in the next section.
 
 \subsection{Running \mcrat{}}
 In this section we show how to run \mcrat{} and allocate the appropriate number of cores in order to optimize \mcrat{}'s parallelism. We will use the example \texttt{mc.par} file in Section \ref{mc.par} for this section. 
@@ -301,7 +303,7 @@ Running the \mcrat{} code is as simple as doing \texttt{mpiexec -np N ./MCRAT} w
  Another option, when dealing with a limited number of available cores, is running \mcrat{} on a small portion of the problem. For example instead of doing 3 sets of angles at $2^\circ$ intervals all at once, simply run 1 set of angles from $0^\circ-2^\circ$, and when that simulation is complete run the second set from $2^\circ-4^\circ$, etc. The increased parallelism in decreasing $\mathrm{f_{inj}}$ by using this method may speed up the simulation compared to running the whole problem at once. This is also advantageous due to the fact that as the MPI processes begin to complete their portion of the simulation, the user may restart \mcrat{} using only the appropriate number of MPI processes left that have calculations left to do. Thus, this feature lets a given \mcrat{} simulation (e.g. $0^\circ-2^\circ$) use less MPI processes and resources over time, allowing another full simulation (e.g. $2^\circ-4^\circ$) to start running using the rest of the available resources. We will go over this feature in a later section.
  
  \subsection{\mcrat{} Output Files}
- Once \mcrat{} is run, it will create subdirectories dedicated to the calculations and results of each angle range. Using the example \texttt{mc.par} file, the directory tree will now look like: 
+ Once \mcrat{} is run, it will create subdirectories dedicated to the calculations and the results of each angle range. Using the example \texttt{mc.par} file, the directory tree will now look like: 
  
  \begin{figure}[h!]
  \dirtree{%
@@ -381,7 +383,9 @@ This section describes the algorithm and output of \mcrat{}. It will cover the s
 \item[2.] The pressure is radiation dominated. As such, we can calculate the temperature using $p=\frac{1}{3}aT^4$, where $a$ is the radiation density constant.
 \end{itemize}
 
-\subsection{Algorithm}\label{algorithm}
+\subsection{Thermal Electron Scattering Algorithm}\label{algorithm}
+
+Here we outline the scattering of photons in \mcrat{} off of thermal electrons in the outflow. This provides an overview for how the code generally deals with emitting photons and scattering them. Additonal details for the inclusion of synchrotron and nonthermal electrons are covered later in this manual in greater detail. 
 
 \mcrat{} first reads the data from the \texttt{mc.par} file and then appropriately divides the MPI processes based on the number of angle ranges, if starting a new simulation, or, for continuing a simulation, reads the mc\_chkpt file in each directory to determine which MPI processes still have work to complete and then distributes the MPI processes. 
 
@@ -389,7 +393,7 @@ Each MPI process is assigned a range of frames in which the process injects phot
 
 In order to inject the photons, \mcrat{} reads in the first hydro frame, that the photons will be injected into, and chooses hydro elements that have radii, $r$, such that $R_\mathrm{inj}-c/(2*\mathrm{fps}) < r < R_\mathrm{inj}+c/(2*\mathrm{fps})$, where $c$ is the speed of light, $R_\mathrm{inj}$ is the injection radius and $\mathrm{fps}$ is the hydro simulation frames per second, both specified in \texttt{mc.par}. These hydro elements also have to be within the angle range that the MPI process is injecting photons within. Thus, we choose a slab of hydro elements to inject photons into. The number of photons that would be expected from the $i^\mathrm{th}$ hydro element, $n_i$, is calculated using the energy density of the element and by assuming a weight for each \mcrat{} photon. This is further explained in Section \ref{inj}. Once the expected number of photons is calculated, the actual number is acquired by assuming that the photon injection is random, which means that we acquire the actual number of photons injected into the $i^\mathrm{th}$ hydro element, $N_i$ by randomly drawing from a Poisson distribution with a mean of $n_i$. The total number of photons that would be injected across all the chosen hydro elements becomes $N=\sum N_i$. If $N$ is within the minimum and maximum number of photons that the user wants, which is specified in the \texttt{mc.par} file, the calculation for the number of photons is complete. If not, then the code continues to recalculates $n_i$ using a new weight for each photon, then recalculates $N_i$ and $N$, and after rechecks so see if $N$ is within the user specified number of photons again. This loop is exited when $N$ falls within the user specified number of desired photons. If the code needs to inject more photons to meet this condition, it will adjust the weights to be smaller and vice versa.
 
-Once $N$ and $N_i$ have been determined, the $N_i$ photons are randomly placed within the $i^\mathrm{th}$ hydro element, with a random azimuthal angle uniformly distributed between $0$ and $2\pi$ (since we assume cylindrical symmetry for the 2D hydro simulation), and they are given an energy based on the comoving temperature of the hydro element, thus the photons are injected in the comoving frame of the outflow. If the user specified that the photons should be injected with a Wien spectrum then the frequencies, $\nu$, are assigned to the $N_i$ photons by sampling from a Wien spectrum defined by the $i^\mathrm{th}$ fluid element's comoving temperature. The same thing is done with a Blackbody spectrum if the user specified that the photons should be injected as a Blackbody spectrum. This sampling is done by using the acceptance-rejection Monte Carlo sampling of the spectra. Alternatively, if the user has selected the custom spectrum, the photon energy (and optionally its direction and polarization) is instead assigned by the user-defined custom\_photon\_sampler routine described in Section \ref{custom_spectrum}; all other aspects of injection proceed identically.
+Once $N$ and $N_i$ have been determined, the $N_i$ photons are randomly placed within the $i^\mathrm{th}$ hydro element, with a random azimuthal angle uniformly distributed between $0$ and $2\pi$ (since we assume cylindrical symmetry for the 2D hydro simulation), and they are given an energy based on the comoving temperature of the hydro element in teh case of thermal emission or emissivity in the case of synchrotron emission, thus the photons are injected in the comoving frame of the outflow. If the user specified that the photons should be injected with a Wien spectrum then the frequencies, $\nu$, are assigned to the $N_i$ photons by sampling from a Wien spectrum defined by the $i^\mathrm{th}$ fluid element's comoving temperature. The same thing is done with a Blackbody spectrum if the user specified that the photons should be injected as a Blackbody spectrum. This sampling is done by using the acceptance-rejection Monte Carlo sampling of the spectra. Alternatively, if the user has selected the custom spectrum, the photon energy (and optionally its direction and polarization) is instead assigned by the user-defined custom\_photon\_sampler routine described in Section \ref{custom_spectrum}; all other aspects of injection proceed identically. Note that with a user defined spectrum, one needs to set the \texttt{PHOTON\_DENSITY\_COEFF} value so \mcrat{} knows the expected photon density in each cell. This is typically calculated by integrating the photon number spectrum that has been specified. See Section ref{inj} for the values used for the blackbody and wien distributions and how the algorithm uses these values. 
 
 For their 4-momenta, the photons are assigned a random azimuthal angle, $\phi$, from a uniform distribution between $0$ and $2\pi$, as well as a polar angle, which is calculated as $\theta=\arccos(2\xi-1)$, where $\xi$ is a random number drawn from a uniform distribution between 0 and 1. The $i^\mathrm{th}$ injected photon 4-momentum becomes:
 \[
@@ -436,7 +440,7 @@ Each \mcrat{} MPI process outputs 3 files. These files are named \texttt{mc\_pro
 
 The \texttt{mc\_chkpt\_$i$.dat} file is a binary file that contains the data from the MPI process that allows it to continue the simulation if \mcrat{} gets interrupted for any reason. This information is: the MPI process' range of hydro frames to inject photons into, the frame that the current set of photons were injected in, the frame in which the photons were recently scattered in, the current time of the \mcrat{} simulation, the number of photons that the code is keeping track of, and the \texttt{photon} data structure for each photon in the simulation.
 
-The \texttt{mc\_proc\_$i$.h5} file is a HDF5 file that contains all the data for the photons that the $i^\mathrm{th}$ MPI process injects and propagates through the hydro simulation. The data is organized by the hydro simulation frame which constitutes a HDF5 group. Within the group, there are the following datasets, depending on if \texttt{STOKES\_SWITCH}, \texttt{COMV\_SWITCH} or \texttt{SAVE\_TYPE} ids are set to ON or OFF.
+The \texttt{mc\_proc\_$i$.h5} file is a HDF5 file that contains all the data for the photons that the $i^\mathrm{th}$ MPI process injects and propagates through the hydro simulation. The data is organized by the hydro simulation frame which constitutes a HDF5 group. Within the group, there are the following datasets, depending on whether \texttt{STOKES\_SWITCH}, \texttt{COMV\_SWITCH} or \texttt{SAVE\_TYPE} are set to ON or OFF.
 \begin{itemize}
 \item PW - The photon weight for any photons that were injected into the frame. If there were no photons injected, then this data set does not exist.
 \item P0 - the energy of the photons (in erg/c)
@@ -571,7 +575,7 @@ statistical contribution negligible while still consuming computational
 resources.  The Russian roulette algorithm described in
 Section~\ref{sec:roulette} addresses this problem.
 
-\subsection{Injecting Photons} \label{inj}
+\subsection{Injecting Thermal Photons} \label{inj}
 The code selects HD fluid elements at a given radius and calculates the expected number of photons in each element as
 \begin{equation} \label{n_density}
 n_i=\frac{\xi T_i^{'3}\Gamma_i}{w}dV_i 
@@ -604,7 +608,7 @@ After the 4-momenta are set, the photons are boosted into the lab frame using th
 Alternatively, if the user has selected the custom spectrum, the photon energy (and optionally its direction and polarization) is instead assigned by the user-defined custom\_photon\_sampler routine described in Section \ref{custom_spectrum}; all other aspects of injection proceed identically.
 
 
-\subsection{Scattering Photons} \label{scatt}
+\subsection{Scattering Themal Photons with Thermal Electrons} \label{scatt}
 %The general algorithm and the physics for scattering photons has been covered in Section \ref{algorithm}.
 
 In order to scatter the photons, we first need to determine the distance that each photon will propagate before scattering. Thus we calculate each photon's mean free path and choose a random number that will distribute it according to an exponential distribution. We calculate the distance each photon will propagate before scattering as:
@@ -644,7 +648,7 @@ If the photon does not scatter, then the next photon with the second shortest ti
 
 \subsection{Polarization}\label{pol}
 The Stokes parameters are a vector, $S=(I, Q, U, V)$ that holds information about the polarization of electromagnetic radiation. $I$ is the intensity of the electromagnetic radiation, $Q$ and $U$ describe the orientation of the polarization ellipse, and $V$ describes the ratio of the principal axis of the polarization ellipse \citep{Rybiki_Lightman}. {We follow the convention set by \cite{McMaster:1961aa} and  \cite{lundman2014polarization}
-where $Q=+1$ is oriented with the y-axis of the Stokes plane and $Q=-1$ is oriented with the x-axis of the Stokes plane. The $+U$ axis is rotated $45^\circ$ clockwise with respect to the $+Q$ axis and the  $-U$ axis is rotated $45^\circ$ clockwise with respect to the $-Q$ axis. }Furthermore, we normalize the Stokes parameters such that $I=1$ at all times giving us $s=(1, Q/I, U/I, V/I)=(1,q,u,v)$. In the code, it is stored as $s=(S0, S1, S2, S3)$. In our simulations, we only consider linear polarization which means that we ignore any contribution by $v$ (S0). This is appropriate since we assume that electron spins, which directly affect $v$, are isotropically distributed.
+where $Q=+1$ is oriented with the y-axis of the Stokes plane and $Q=-1$ is oriented with the x-axis of the Stokes plane. The $+U$ axis is rotated $45^\circ$ clockwise with respect to the $+Q$ axis and the  $-U$ axis is rotated $45^\circ$ clockwise with respect to the $-Q$ axis. }Furthermore, we normalize the Stokes parameters such that $I=1$ at all times giving us $s=(1, Q/I, U/I, V/I)=(1,q,u,v)$. In the code, it is stored as $s=(S0, S1, S2, S3)$. In our simulations, we only consider linear polarization which means that we ignore any contribution by $v$ (S3). This is appropriate since we assume that electron spins, which directly affect $v$, are isotropically distributed.
 
 In \mcrat{} all photons are initialized to have no polarization; thus, we set $s=(1,0,0,0)$. Each photon becomes $100$\% polarized from the very first scattering that it undergoes, which does not bias the results. 
 
@@ -774,7 +778,7 @@ When rebinning the photons in polar angle and energy, the following values of ph
 1 \\ \sin(<\theta>) \cos(<\phi>) \\ \sin(<\theta>) \sin(<\phi>) \\ \cos(<\theta>)
 \end{pmatrix}
 \]
-where $\theta$ and $\phi$ are the directional angles of the 4 momentum and the $<\cdots>$ denote weighted averages of the various quantities over the photons that fall within bin $(i,j)$. The stokes parameters for the rebinned photon becomes $\tilde{s}=(1,<q>,<u>,<v>)$. The photon weight becomes $\tilde{w}=\sum w_{i,j}$. The position vector of the rebinned photon becomes
+where $\theta$ and $\phi$ are the directional angles of the 4 momentum and the $<\cdots>$ denote weighted averages of the various quantities over the photons that fall within bin $(i,j)$. The stokes parameters for the rebinned photon becomes $\tilde{s}=(1,<q>,<u>,<v>)$ after all the individual photons have been rotated to the same frame. The photon weight becomes $\tilde{w}=\sum w_{i,j}$. The position vector of the rebinned photon becomes
  \[
  \overrightarrow{\tilde{r}}_{i,j}=<r>\begin{pmatrix}
   \sin(<\theta_p>) \cos(<\phi>-<\Delta \tilde{\phi_p}>) \\ \sin(<\theta_p>) \sin(<\phi>-<\Delta \tilde{\phi_p}>) \\ \cos(<\theta_p>)
@@ -815,11 +819,6 @@ a universal, precomputed frequency CDF.
 	photon populations; the cadence statements in the two sections therefore
 	describe analogous but independent machinery and are not in conflict.
 \end{implementationnote}
-
-Before working through the detailed physics, Section~\ref{sec:background}
-gives a brief, self-contained primer on Monte Carlo radiation transport
-for readers new to the method.
-
 
 \subsubsection{Roadmap: the life cycle of a synchrotron packet}
 \label{sec:roadmap}
@@ -989,10 +988,8 @@ The requested packet interval should satisfy
 		\le
 		0
 	\end{equation}
-	and a positive \code{min\_photons} has no feasible solution. Such a
-	configuration can cause the tuning loop to fail to converge. Production
-	runs should therefore validate the total emission rate before entering
-	the loop.
+	and a positive \code{min\_photons} has no feasible solution. Ths is unlikely but such a
+	configuration can cause the tuning loop to fail to converge causing the code to get stuck in an infinite loop. 
 \end{knownissue}
 
 \paragraph{Initialization order}
@@ -1231,7 +1228,7 @@ universal functions once at startup and storing them as spline-interpolated
 lookup tables, avoiding expensive numerical integration at every transport
 step.
 
-\paragraph{\texorpdfstring{$F(x)$}{F(x)} ? single-electron synchrotron
+\paragraph{\texorpdfstring{$F(x)$}{F(x)} -- single-electron synchrotron
 	spectrum}
 \label{sec:Fx}
 
@@ -1267,7 +1264,7 @@ quadrature. In the current \code{mc\_synchrotron.h} these default to
 \code{SYNCH\_X\_MAX}$=50$; a reader changing these macros should treat the
 numerical bounds here as illustrative of the defaults only.
 
-\paragraph{\texorpdfstring{$G_a(x;\,p)$}{Ga(x,p)} ? absorption spectral
+\paragraph{\texorpdfstring{$G_a(x;\,p)$}{Ga(x,p)} -- absorption spectral
 	integral}
 \label{sec:Ga}
 
@@ -1331,7 +1328,7 @@ broken power law two tables are built at $p_1$ and $p_2$ respectively.
 	flat at its tabulated boundary value. This is what allows
 	$\alpha_{\nuf}^{(f)}$ to exhibit the correct soft SSA turnover at low
 	$\nuf$ (rather than an artificially flattened one) whenever
-	$x_{\min}=\nuf/(\gmax^2\nuc)$ falls below \code{SYNCH\_X\_MIN} ? a
+	$x_{\min}=\nuf/(\gmax^2\nuc)$ falls below \code{SYNCH\_X\_MIN} -- a
 	realistic occurrence for high-$B$, low-frequency cells. In this
 	finite-electron-bound regime the continuation also recovers the
 	expected index-independent scaling
@@ -1355,9 +1352,9 @@ broken power law two tables are built at $p_1$ and $p_2$ respectively.
 \paragraph{Thread Safety and Per-Thread Accelerators}
 \label{sec:thread}
 
-Several of the precomputed tables in \mcrat{} ? the synchrotron universal
+Several of the precomputed tables in \mcrat{} -- the synchrotron universal
 spectral tables (Section~\ref{sec:tables}) and the hot cross section tables
-(Section~\ref{sec:hot_xsection}) ? are evaluated at runtime via GSL spline
+(Section~\ref{sec:hot_xsection}) -- are evaluated at runtime via GSL spline
 interpolation.  GSL spline evaluation requires a \code{gsl\_interp\_accel}
 object, which caches the most recently used interval index to accelerate
 repeated lookups via bisection.  These accelerator objects are \emph{not}
@@ -1476,7 +1473,7 @@ Lorentz boost, birth position, and Stokes parameters
 \label{sec:emissivity}
 
 The starting point for non-thermal synchrotron emission is the
-pitch-angle?averaged single-electron spectrum \(F(x)\) introduced in
+pitch-angle-averaged single-electron spectrum \(F(x)\) introduced in
 Section~\ref{sec:Fx}. 
 
 For a power-law electron distribution written as
@@ -1494,12 +1491,12 @@ frame has the schematic form
 	\propto
 	\nenth A_{\rm norm}B
 	\int_{\gmin}^{\gmax}
-	\gamma^{1-p}
+	\gamma^{-p}
 	F\!\left(\frac{\nuf}{\gamma^2\nuc}\right)
-	d\ln\gamma .
+	d\gamma .
 	\label{eq:jnu_schematic}
 \end{equation}
-where \(\nuc = 3 e B/(4\pi m_e c)\) is the pitch-angle?averaged critical
+where \(\nuc = 3 e B/(4\pi m_e c)\) is the pitch-angle-averaged critical
 frequency. Here $A_{\rm norm}$ is dimensionless. The full normalization introduced
 in Section~\ref{sec:spl} is
 $A=\nenth A_{\rm norm}$ and must not be multiplied by $\nenth$ a
@@ -1508,8 +1505,8 @@ spelled out in \raikou{}; here we focus on how \mcrat{} turns this
 emissivity into a \emph{photon-number} production rate that can be used
 for Monte Carlo emission.
 
-The \emph{photon-number} emissivity ? the rate at which photons of
-frequency \(\nuf\) are produced per unit volume, per unit frequency ? is
+The \emph{photon-number} emissivity -- the rate at which photons of
+frequency \(\nuf\) are produced per unit volume, per unit frequency -- is
 obtained by dividing by the energy per photon \(h\nuf\):
 \begin{equation}
 	\dot{n}_{\nuf}^{(f)}
@@ -1538,10 +1535,10 @@ Eq.~\eqref{eq:jnu_schematic} and changing variables to
 the photon production rate per simulation frame
 \(\Delta t_{\rm fps} = 1/\text{fps}\) can be written as
 \begin{equation}
-	\Lambda_i \equiv W_i
+	W_i
 	= K_{\rm phys}\,\nenth^{(i)}\,B_i\,V_i
 	\quad
-	\bigl[\mathrm{photons\ frame^{-1}}\bigr].
+	\bigl[\mathrm{photons\ frame^{-1}}\bigr]. \label{photon_rate}
 \end{equation}
 Here \(K_{\rm phys}\) is a cell-independent emission-rate prefactor
 evaluated once per call to \code{photonEmitSynch}. It depends on the
@@ -1564,102 +1561,11 @@ normalisation constructed at startup, and the current value of
 \end{equation}
 
 The absence of an additional factor of \(1/2\) reflects the convention
-used by the updated implementation: the single-electron synchrotron
+that the single-electron synchrotron
 spectral power is pitch-angle averaged and integrated over emission
-solid angle. In this convention,
-\begin{equation}
-	P_{\nu_f}(\gamma)
-	=
-	\frac{\sqrt{3}\,e^3B}{m_ec^2}
-	F\!\left(\frac{\nu_f}{\gamma^2\nu_c}\right),
-	\label{eq:single_electron_power}
-\end{equation}
-and the cell photon-production rate follows directly from integrating
-\(P_{\nu_f}/(h\nu_f)\) over photon frequency and the electron
-distribution.
+solid angle. 
 
-The remaining factors in Eq.~\eqref{eq:Kphys} have the following
-origins:
-\begin{itemize}
-	\item \(A_{\rm norm}\) is the dimensionless electron-distribution
-	normalisation, defined by
-	\(N(\gamma)=n_{e,\mathrm{nth}}A_{\rm norm}f(\gamma)\).
-	\item \(\nu_{\rm cdf\_norm}\) is the unnormalised numerical
-	double integral over \(\log_{10}\tilde{\nu}\) and
-	\(\log_{10}\gamma\), constructed by
-	\code{buildUniversalNuCDF}.
-	\item The factor \(\ln(10)^2\) converts both base-10 logarithmic
-	integration measures to natural-logarithmic measures.
-	\item \(\Delta t_{\rm fps}=1/\mathrm{fps}\) converts photons per
-	second to photons per simulation frame.
-\end{itemize}
-
-The resulting physical photon count emitted by cell \(i\) during one
-simulation frame is
-\begin{equation}
-	W_i
-	=
-	K_{\rm phys}\,
-	n_{e,\mathrm{nth}}^{(i)}\,
-	B_i\,
-	V_i
-	\qquad
-	[\mathrm{photons\ frame^{-1}}].
-	\label{eq:W_cell}
-\end{equation}
-
-The implementation evaluates the absolute photon-production rate without
-an arbitrary proportionality constant. Its numerical value is determined
-by the adopted pitch-angle/solid-angle convention and by the finite
-$\tilde{\nu}$ and $\gamma$ integration grids used to construct
-\code{nu\_cdf\_norm}. Convergence should therefore be checked with respect
-to \code{SYNCH\_N\_NU}, \code{SYNCH\_N\_GAMMA\_INT}, and the table
-boundaries.
-
-\begin{keyresult}
-	$K_{\rm phys}$'s final factor converts a rate in photons\,s$^{-1}$ to a
-	rate in photons\,frame$^{-1}$. This requires \emph{dividing} by
-	\code{fps}, i.e.\ multiplying by $\Delta t_{\rm fps} = 1/\mathrm{fps}$,
-	as written in Eq.~\eqref{eq:Kphys} above and exactly as computed by
-	\texttt{photonEmitSynch} (\texttt{K\_phys \ldots\ / hydro\_data->fps}).
-\end{keyresult}
-
-\begin{keyresult}
-	\(W_i = K_{\rm phys}\,\nenth^{(i)}\,B_i\,V_i\) is the \emph{expected physical
-		photon count} emitted by cell \(i\) \emph{per simulation frame}
-	[photons\,frame$^{-1}$] --- i.e.\ the per-second production rate already
-	multiplied by the frame duration $\Delta t_{\rm fps}=1/\mathrm{fps}$ --- not
-	a mere proportionality constant. We reserve the word ``rate'' for
-	per-second quantities and ``count'' for the per-frame $W_i$.
-	
-	Note that \(W_i\) scales \emph{linearly} with
-	\(B\), not \(B^2\): one power of \(\nuc \propto B\) in the numerator of
-	\(j_{\nuf}^{(f)}\) is cancelled by one power of \(\nuf \propto \nuc\) in
-	the denominator of \(j_{\nuf}^{(f)}/(h\nuf)\).
-\end{keyresult}
-
-Each photon packet in \mcrat{} carries a weight \(w_0\)
-[photons\,packet\(^{-1}\)] representing the number of real photons it
-stands in for. Since \(W_i\) already has units of
-photons\,frame\(^{-1}\), the expected number of packets drawn from cell
-\(i\) is simply
-\begin{equation}
-	\lambda_i = \frac{W_i}{w_0}
-	\quad
-	\bigl[\text{packets frame}^{-1}\bigr].
-	\label{eq:lambda}
-\end{equation}
-No additional fps factor is needed elsewhere in the emission procedure.
-A Poisson draw with mean \(\lambda_i\) gives the actual packet count
-\(n_i\) for cell \(i\); the combination of Eqs.~\eqref{eq:W_cell} and
-\eqref{eq:lambda} guarantees that the \emph{expected} total weight
-carried by all packets from cell \(i\) equals the physical number of
-photons \(\Lambda_i\) emitted per frame.
-
-\paragraph{Universal photon-number emissivity}
-\label{sec:photon_number_emissivity}
-
-The implementation is most transparently derived from the
+Starting from the
 pitch-angle-averaged, solid-angle-integrated single-electron spectral
 power,
 \begin{equation}
@@ -1800,6 +1706,21 @@ then
 \end{equation}
 where \(K_{\rm phys}\) is given by Eq.~\eqref{eq:Kphys}.
 
+
+\begin{keyresult}
+	\(W_i = K_{\rm phys}\,\nenth^{(i)}\,B_i\,V_i\) is the \emph{expected physical
+		photon count} emitted by cell \(i\) \emph{per simulation frame}
+	[photons\,frame$^{-1}$] --- i.e.\ the per-second production rate already
+	multiplied by the frame duration $\Delta t_{\rm fps}=1/\mathrm{fps}$ --- not
+	a mere proportionality constant. We reserve the word ``rate'' for
+	per-second quantities and ``count'' for the per-frame $W_i$.
+	
+	Note that \(W_i\) scales \emph{linearly} with
+	\(B\), not \(B^2\): one power of \(\nuc \propto B\) in the numerator of
+	\(j_{\nuf}^{(f)}\) is cancelled by one power of \(\nuf \propto \nuc\) in
+	the denominator of \(j_{\nuf}^{(f)}/(h\nuf)\).
+\end{keyresult}
+
 \begin{implementationnote}
 	The analytic functions \(G(x;p)\) used in closed-form presentations of
 	the power-law synchrotron emissivity are useful for comparison with
@@ -1815,9 +1736,8 @@ where \(K_{\rm phys}\) is given by Eq.~\eqref{eq:Kphys}.
 
 Each photon packet carries a weight $w_0$ [photons\,packet$^{-1}$] that
 represents the number of real photons it stands in for.  Because $W_i$ is
-already the physical photon production rate per frame \eqref{eq:W_cell},
-the expected number of packets drawn from cell $i$ is given by
-Eq.~\eqref{eq:lambda}, repeated here for convenience:
+already the physical photon production rate per frame \eqref{photon_rate},
+the expected number of packets drawn from cell $i$ is given by:
 $$
 \lambda_i = \frac{W_i}{w_0}
 \quad [\text{packets frame}^{-1}].
@@ -1903,12 +1823,12 @@ schematically as
 where \(\nuth = \nuf/\nuc\). The factor \(\gamma^{1-p}\) comes from
 combining the electron power law \(N(\gamma)\propto\gamma^{-p}\), the
 single-electron spectrum \(F\), and the kinematic Jacobian that relates
-photon frequency to electron Lorentz factor in the pitch-angle?averaged
+photon frequency to electron Lorentz factor in the pitch-angle-averaged
 formalism.
 
 \mcrat{} exploits the fact that Eq.~\eqref{eq:pdf_nu} depends only on
 \(\nuth\), \(p\), and the electron distribution parameters, not on the
-cell?s magnetic field \(B\) or volume \(V_i\). At startup,
+cell's magnetic field \(B\) or volume \(V_i\). At startup,
 \texttt{buildUniversalNuCDF} evaluates Eq.~\eqref{eq:pdf_nu} on a grid
 of \(\log_{10}\nuth\) values and constructs a single, universal CDF
 \(\mathrm{CDF}(\nuth)\) and its normalisation \texttt{nu\_cdf\_norm}.
@@ -1946,7 +1866,7 @@ Within each stratum, \texttt{sampleSynchFrequency} draws a uniform
 variate
 \(u \sim \mathcal{U}(\mathrm{CDF}(\nuth^{\min,k}),\mathrm{CDF}(\nuth^{\max,k}))\),
 inverts the universal CDF to obtain \(\log_{10}\nuth\), and then
-rescales by the cell?s critical frequency \(\nuc(B_i)\) to get the
+rescales by the cell's critical frequency \(\nuc(B_i)\) to get the
 physical comoving frequency \(\nuf = \nuth\,\nuc(B_i)\).
 
 \begin{knownissue}
@@ -2009,7 +1929,7 @@ the full photon-packet state:
 		f(\mu) \propto \tfrac{1}{2}\bigl(1 + \beta\,\mu\bigr),
 		\qquad \mu = \cos\theta_{\rm ph},
 	\end{equation}
-	where \(\beta = v/c\) is the magnitude of the cell?s fluid velocity
+	where \(\beta = v/c\) is the magnitude of the cell's fluid velocity
 	and the proportionality constant ensures proper normalisation over
 	\(\mu\in[-1,1]\). 
 	This distribution slightly favours emission along
@@ -2025,7 +1945,7 @@ the full photon-packet state:
 	
 	In the current implementation, this mild anisotropy is applied even
 	for synchrotron emission. It is therefore important to remember that
-	while the \emph{microphysics} (pitch-angle?averaged emissivity and
+	while the \emph{microphysics} (pitch-angle-averaged emissivity and
 	absorption) assumes an isotropic electron distribution, the
 	\emph{emission} direction sampling in \code{synchFillPhoton} is slightly
 	biased with respect to the fluid velocity.
@@ -2102,20 +2022,7 @@ the full photon-packet state:
 	exactly uniform in physical volume for curvilinear geometries.
 \end{knownissue}
 
-\begin{knownissue}
-	In earlier code revisions, \code{synchFillPhoton} (\code{mc\_synchrotron.c})
-	and the legacy blackbody/Wien photon-injection routine
-	\code{photonInjection} (\code{mclib.c}) both called
-	\code{samplePhotonTheta(boost,\ldots)} before \code{boost} had been
-	populated by \code{hydroVectorToCartesian}, so that the polar angle
-	was sampled using an undefined value of the fluid speed
-	$\beta=\|\code{boost}\|$. \textbf{This use-before-initialization
-		defect has been fixed}: both functions now call
-	\code{hydroVectorToCartesian} to populate the local fluid-velocity
-	vector \emph{before} the corresponding call to
-	\code{samplePhotonTheta}, so $\beta$ is now a well-defined, correctly
-	computed quantity at the point of sampling.
-	
+\begin{knownissue}	
 	A second, independent limitation remains in the current code.
 	\code{samplePhotonTheta} uses only the \emph{magnitude}
 	$\beta=\|\code{boost}\|$ of the supplied velocity, not its direction.
@@ -2148,7 +2055,7 @@ the full photon-packet state:
 
 \begin{keyresult}
 	The synchrotron microphysics in \mcrat{} (emissivity and self-absorption)
-	assumes a pitch-angle?averaged, isotropic electron population in the
+	assumes a pitch-angle-averaged, isotropic electron population in the
 	fluid frame. The current emission-angle sampler introduces a mild
 	anisotropy tied to the fluid velocity via \(f(\mu)\propto 1+\beta\mu\).
 	If strictly isotropic emission in the fluid frame is desired, the
@@ -2163,11 +2070,11 @@ For clarity, we summarize the main physical assumptions underlying the
 synchrotron emission and absorption implementation in \mcrat{}:
 
 \begin{itemize}
-	\item \textbf{Pitch-angle?averaged, isotropic electrons.}
+	\item \textbf{Pitch-angle-averaged, isotropic electrons.}
 	The non-thermal electron distribution in each cell depends only on
 	Lorentz factor \(\gamma\) and is assumed isotropic in pitch angle.
 	All synchrotron emissivity and absorption formulas are taken in
-	their pitch-angle?averaged, angle-integrated form.
+	their pitch-angle-averaged, angle-integrated form.
 	
 	\item \textbf{Photon-number, not energy, sampling.}
 	Emission is sampled from the photon-number spectrum
@@ -2178,10 +2085,7 @@ synchrotron emission and absorption implementation in \mcrat{}:
 	\item \textbf{Mild anisotropy tied to fluid velocity (partially
 		implemented).} The angular sampler \code{samplePhotonTheta} is
 	intended to draw $f(\mu)\propto1+\beta\mu$ relative to the fluid
-	velocity. The use-before-initialization defect that previously
-	left $\beta$ undefined at the point of sampling has been fixed
-	(Section~\ref{sec:kinematics}): \code{boost} is now populated
-	before \code{samplePhotonTheta} is called. However, the sampler
+	velocity. The sampler
 	still does not rotate the sampled direction into a basis aligned
 	with the fluid-velocity direction, so the intended
 	$\beta$-weighted anisotropy relative to $\hat{\mathbf
@@ -2200,15 +2104,7 @@ synchrotron emission and absorption implementation in \mcrat{}:
 	regions and rare non-thermal electron subgroups. Packet weights are
 	split and corrected so that all observables remain statistically
 	unbiased \textbf{provided every per-subgroup bias satisfies
-		$b_k\ge1$}. As detailed in the erratum in
-	Section~\ref{sec:nonthermal_bias}, the $\max(1,\ldots)$ floor that
-	enforces $b_k\ge1$ is currently disabled in
-	\code{calculateNonthermalScatteringBias}, so this unbiasedness
-	guarantee does not strictly hold for the default runtime behaviour
-	as shipped; it holds exactly once the floor is restored, or in any
-	cell/subgroup combination where $\tau_k \le b_{\rm ref}\,\tau_{\rm ref}$
-	so that the unclamped ratio $b_{\rm ref}\tau_{\rm ref}/\tau_k$
-	already exceeds unity.
+		$b_k\ge1$}. 
 \end{itemize}
 
 \paragraph{Built-in emission bookkeeping diagnostics}
@@ -2290,7 +2186,7 @@ frequency $\nuf$.
 	\frac{(p-1)(p+2)\,\nenth\,e^2}
 	{4\sqrt{3}\,m_e\,c\,(\gmin^{1-p} - \gmax^{1-p})\,\nuc}
 	\left(\frac{\nuf}{\nuc}\right)^{-(p+4)/2}
-	\bigl[G_a(x_{\min}) - G_a(x_{\max})\bigr],
+	\bigl[G_a(x_{\max}) - G_a(x_{\min})\bigr],
 	\label{eq:alpha_spl}
 \end{equation}
 where
@@ -2305,8 +2201,8 @@ in Eq.~\eqref{eq:alpha_spl} is negative which cancels out the negative from $(\g
 absorption coefficient. This is the operand order used by
 \code{synchAlphaNu}:
 \begin{verbatim}
-	double delta_Ga = evalGa_p(x_min, tables->Ga_spline, p)
-	- evalGa_p(x_max, tables->Ga_spline, p);
+	double delta_Ga = evalGa_p(x_max, tables->Ga_spline, p)
+	- evalGa_p(x_min, tables->Ga_spline, p);
 \end{verbatim}
 
 The implementation uses the single-power-law expression obtained by
@@ -2379,14 +2275,7 @@ x_{\max}$), matching \code{synchAlphaNu}:
 	Eq.~\eqref{eq:alpha_low_frequency}.
 \end{keyresult}
 
-\begin{keyresult}
-	A natural pitfall is to reverse the operand order in $\Delta G_a$
-	(writing $G_a(x_{\max})-G_a(x_{\min})$ instead of
-	$G_a(x_{\min})-G_a(x_{\max})$). Because $G_a$ is monotonically
-	decreasing in $x$, that ordering would evaluate to a negative
-	absorption coefficient. Equations~\eqref{eq:alpha_spl}--\eqref{eq:alpha_bpl}
-	give the code-consistent ordering used by \code{synchAlphaNu}.
-\end{keyresult}
+
 
 \begin{keyresult}
 	$G_a(x;\,p)$ depends only on the dimensionless argument $x$ and the
@@ -2456,8 +2345,8 @@ inside \code{calculateOpticalDepthSSA} in two steps:
 		\times \alpha_{\nuf}^{(f)}\!\left(n_{e,\mathrm{nth}}^{(\mathrm{comv})}\right).
 		\label{eq:abs_od_stored}
 	\end{equation}
-	This choice ? multiplying $\Gamma$ onto the absorption
-	\emph{coefficient} rather than onto the comoving electron density ?
+	This choice -- multiplying $\Gamma$ onto the absorption
+	\emph{coefficient} rather than onto the comoving electron density --
 	follows the frame-transformation argument of \citet{abramowicz1991}
 	and is applied at exactly the same point in the code as the
 	scattering-opacity frame correction, keeping all frame-correction
@@ -2476,20 +2365,6 @@ inside \code{calculateOpticalDepthSSA} in two steps:
 	opacity and the SSA absorption coefficient therefore reduce smoothly
 	to their fluid-rest-frame values in a static medium.
 \end{keyresult}
-
-The value stored in \code{ph->absorption\_opacity} is therefore the
-\emph{complete} \citet{abramowicz1991}-corrected absorption coefficient.
-For cross-referencing convenience elsewhere in this document we denote
-this stored quantity explicitly as:
-\begin{equation}
-	\code{ph->absorption\_opacity}
-	= \underbrace{\Gamma}_{\text{step 2}}
-	\times
-	\underbrace{\mathrm{fluid\_factor}}_{\text{step 1, Eq.~\eqref{eq:fluid_factor_code}}}
-	\times \alpha_{\nuf}^{(f)}\!\left(n_{e,\mathrm{nth}}^{(\mathrm{comv})}\right),
-	\label{eq:abs_od_full}
-\end{equation}
-which is algebraically identical to Eq.~\eqref{eq:abs_od_stored} above.
 
 \begin{keyresult}
 	The lab-frame conversion of the non-thermal electron density,
@@ -2535,32 +2410,6 @@ within the same function call:
 	{|\mathbf{v}_{\rm fluid}||\mathbf{p}_{\rm ph}|}.
 	\label{eq:fluid_factor_calc}
 \end{equation}
-\begin{implementationnote}
-	The code variable \code{fluid\_factor} contains only
-	\begin{equation}
-		\code{fluid\_factor}
-		=
-		1-\beta\cos\theta.
-	\end{equation}
-	It does not include the bulk Lorentz factor \(\Gamma\).
-	
-	For scattering, \(\Gamma\) enters through the lab-frame electron density,
-	for example
-	\begin{equation}
-		n_{e,\mathrm{nth}}^{(\mathrm{lab})}
-		=
-		\Gamma n_{e,\mathrm{nth}}^{(\mathrm{comv})}.
-	\end{equation}
-	For synchrotron self-absorption, the coefficient is first evaluated at
-	the comoving density and \(\Gamma\) is then multiplied directly onto the
-	coefficient:
-	\begin{equation}
-		\code{ph->absorption\_opacity}
-		=
-		\Gamma\,\code{fluid\_factor}\,
-		\alpha_{\nu_f}^{(f)}.
-	\end{equation}
-\end{implementationnote}
 
 The SSA coefficient is then computed via:
 \begin{equation}
@@ -2570,34 +2419,6 @@ The result is stored in \code{ph->absorption\_opacity}
 \eqref{eq:abs_od_full} and held there until the photon moves to a new
 cell or scatters.  
 
-\begin{keyresult}
-	A stale comment in
-	\code{optical\_depth.c} itself, stated that
-	\code{calculateOpticalDepthSSA} only acts on packets of type
-	\code{SYNCH\_PHOTON}, with \code{ph->absorption\_opacity} set to zero
-	for all other types. In the current implementation this type check is
-	explicitly disabled:
-	\begin{verbatim}
-		void calculateOpticalDepthSSA(...)
-		{
-			ph->absorption_opacity = 0.0;
-			
-			//this can operate on all photon types
-			//if (ph->type != SYNCH_PHOTON)
-			//    return;
-			...
-		}
-	\end{verbatim}
-	SSA absorption is therefore now computed and applied to \emph{every}
-	photon type (\code{INJECTED\_PHOTON}, \code{COMPTONIZED\_PHOTON}, etc.)
-	that passes through a cell with $B>0$ and non-thermal electrons present,
-	not only synchrotron-seeded packets. This has a direct consequence for
-	Russian roulette (Section~\ref{sec:roulette}): because
-	\code{INJECTED\_PHOTON} and \code{COMPTONIZED\_PHOTON} packets can now
-	also accumulate continuous SSA weight loss, they are separately
-	rouletted in addition to \code{SYNCH\_PHOTON} (see
-	Section~\ref{sec:rr_impl}).
-\end{keyresult}
 
 \paragraph{Continuous weight attenuation (\texttt{applyabsorption})}
 \label{sec:applyabs}
@@ -2605,7 +2426,7 @@ cell or scatters.
 During photon transport, \code{applyAbsorption} is called at each
 sub-step of length $dl$ within \code{updatePhotonPosition}.  Because the
 complete frame correction $\Gamma(1-\beta\cos\theta)$ is already folded
-into \code{ph->absorption\_opacity} \eqref{eq:abs_od_full}, the weight
+into \code{ph->absorption\_opacity} \eqref{eq:abs_od_stored}, the weight
 update requires no additional frame arithmetic:
 \begin{equation}
 	w_{\rm new} = w_{\rm old}
@@ -2614,7 +2435,7 @@ update requires no additional frame arithmetic:
 	\right).
 	\label{eq:weight_update_simple}
 \end{equation}
-Expanding \code{ph->absorption\_opacity} using \eqref{eq:abs_od_full}
+Expanding \code{ph->absorption\_opacity} using \eqref{eq:abs_od_stored}
 recovers the full \citet{abramowicz1991} expression:
 \begin{equation}
 	w_{\rm new} = w_{\rm old}
@@ -2650,9 +2471,9 @@ implemented in \code{applyAbsorption}:
 	\code{FLT\_MIN}, the packet is not multiplied by
 	$\exp(-\tau)$ (which would risk floating-point underflow for large
 	$\tau$). Instead its weight is set to the sentinel value
-	\code{DBL\_MIN} ? a small but strictly positive value, chosen so the
+	\code{DBL\_MIN} -- a small but strictly positive value, chosen so the
 	packet can still be distinguished from a true \code{NULL\_PHOTON}
-	and, if desired, still be written to output ? rather than being set
+	and, if desired, still be written to output -- rather than being set
 	to exactly zero.
 	\item In the same branch, the packet is also marked as having left
 	the active transport domain: \code{nearest\_block\_index} is set to
@@ -2679,24 +2500,17 @@ implemented in \code{applyAbsorption}:
 \begin{knownissue}
 	Packets that trigger the deep-absorption guard are assigned the exact
 	sentinel weight \code{DBL\_MIN}. The Russian-roulette weight-collection
-	pass includes only packets satisfying
+	pass first removed photons with
 	\begin{verbatim}
-		ph->weight > DBL_MIN
+		ph->weight < FLT_MIN
 	\end{verbatim}
 	and therefore excludes packets whose weight is exactly
 	\code{DBL\_MIN} when calculating the population median.
 	
-	If at least one ordinary packet of the same photon type is present, the
-	later roulette pass still sees the \code{DBL\_MIN} packet and will almost
-	certainly kill it. If all remaining packets of that type have weight
-	exactly \code{DBL\_MIN}, however, the collection pass finds no eligible
-	weights and returns without removing them. Consequently,
-	\code{DBL\_MIN} packets are not unconditionally converted into
-	\code{NULL\_PHOTON} packets by the current implementation.
 \end{knownissue}
 
-SSA absorption is applied \emph{only} during transport ? never at the
-birth of a photon packet ? preserving the physical interpretation of the
+SSA absorption is applied \emph{only} during transport -- never at the
+birth of a photon packet -- preserving the physical interpretation of the
 packet weight as the number of real photons at the moment of emission.
 
 % ??????????????????????????????????????????????????????????????????????????????
@@ -2926,7 +2740,7 @@ by
 	\kappa_k
 	=
 	n_{e,k}\sigma_k
-	\left(1-\beta\cos\theta\right)
+	\left(1-\beta\cos\theta_{fp}\right)
 	\qquad
 	[\mathrm{cm^{-1}}],
 	\label{eq:chi_k}
@@ -2966,7 +2780,7 @@ The thermal scattering opacity is
 	=
 	n_{e,\mathrm{th}}^{(\mathrm{lab})}
 	\sigma_{\rm th}(\epsilon,T)
-	\left(1-\beta\cos\theta\right)
+	\left(1-\beta\cos\theta_{fp}\right)
 	\qquad
 	[\mathrm{cm^{-1}}],
 	\label{eq:chi_thermal}
@@ -2981,7 +2795,7 @@ electron density. The optical depth accumulated across a path $dl$ is
 
 Without biasing, the mean free path (MFP) to the next scattering is:
 \begin{equation}
-	\lambda = \frac{-\ln u}{\tau_0/l}, \qquad u \sim \mathcal{U}(0,1),
+	\lambda_{\rm th} = \frac{-\ln u}{\kappa_{\rm th}}, \qquad u \sim \mathcal{U}(0,1),
 	\label{eq:mfp_unbiased}
 \end{equation}
 which in a thin cell may greatly exceed $c\,\Delta t_{\rm fps}$, meaning
@@ -2990,7 +2804,7 @@ the packet never scatters.
 The thermal scattering bias parameter $b_{\rm th}$ is defined so that
 the effective MFP used for sampling is reduced by a factor $b_{\rm th}$:
 \begin{equation}
-	\lambda_{\rm biased} = \frac{\lambda}{b_{\rm th}},
+	\lambda_{\rm th, biased} = \frac{\lambda_{\rm th}}{b_{\rm th}},
 	\label{eq:mfp_biased}
 \end{equation}
 forcing scatterings to occur $b_{\rm th}$ times more frequently.
@@ -3011,7 +2825,7 @@ where:
 	dimensionless temperature of the current cell,
 	\item $\bar{\Theta}$ is the simulation-averaged dimensionless
 	temperature \code{average\_dimless\_theta},
-	\item $\tau_{\max} = \tau_0 \times c\,\Delta t_{\rm fps}$ is the
+	\item $\tau_{\max} = \kappa_{\rm th} \times c\,\Delta t_{\rm fps}$ is the
 	maximum optical depth the photon could accumulate before the next
 	hydro frame is loaded.
 \end{itemize}
@@ -3046,8 +2860,8 @@ where $\sigma_k(\epsilon)$ is the non-thermal cross section for subgroup
 $k$ from the precomputed table \eqref{eq:hot_xsection_nth}.
 
 The goal of the per-subgroup bias scheme is to ensure that every
-subgroup ? including rare, high-energy subgroups with very small $\tau_k$
-? is sampled with comparable frequency in the simulation, while the
+subgroup -- including rare, high-energy subgroups with very small $\tau_k$
+-- is sampled with comparable frequency in the simulation, while the
 scattered photon weights are corrected to preserve the physical scattering
 rates.  This is achieved by assigning each subgroup a bias $b_k$ such that
 all subgroups contribute equally to the total biased optical depth.
@@ -3104,13 +2918,13 @@ population depends on whether thermal electrons are present.
 When both thermal and non-thermal electrons are present, the reference
 quantities are those of the thermal population:
 \begin{equation}
-	b_{\rm ref} = b_{\rm th}, \qquad \tau_{\rm ref} = \tau_0.
+	b_{\rm ref} = b_{\rm th}, \qquad \kappa_{\rm ref} = \kappa_{\rm th}.
 	\label{eq:ref_thermal}
 \end{equation}
 This is exactly the \raikou{} prescription \citep[\raikou{}
 Eq.~48]{kawashima2023}: each non-thermal subgroup is biased so that its
 contribution $b_k \tau_k$ to the total biased optical depth equals the
-thermal contribution $b_{\rm th}\tau_0$.  The result is that the thermal
+thermal contribution $b_{\rm th}\tau_{\rm th}$.  The result is that the thermal
 population and every non-thermal subgroup are each selected with equal
 probability $1/(1 + \code{N\_GAMMA})$ during a scattering event.
 
@@ -3134,12 +2948,12 @@ and the reference bias is computed from $\tau_{\rm nth,total}$:
 Substituting \eqref{eq:ref_nonthermal} into \eqref{eq:nonthermal_bias}
 gives:
 \begin{equation}
-	b_k = \max\!\left(1,\; b_{\rm ref}\,
-	\frac{\tau_{\rm nth,total}}{\code{N\_GAMMA}\,\tau_k} \right),
+	b_k = b_{\rm ref}\,
+	\frac{\tau_{\rm nth,total}}{\code{N\_GAMMA}\,\tau_k} ,
 	\label{eq:nonthermal_bias_pure}
 \end{equation}
 so that $b_k \tau_k = b_{\rm ref}\,\tau_{\rm nth,total}/\code{N\_GAMMA}$
-for every subgroup (where the floor is not active), and every subgroup
+for every subgroup, and every subgroup
 is again selected with equal probability $1/\code{N\_GAMMA}$.
 
 When the raw equalising bias ratios are used and all denominators are
@@ -3276,7 +3090,7 @@ the fraction of real photons that did not interact.
 \end{keyresult}
 
 Note that when the scattering bias equals 1 for a given subgroup (i.e.\
-the MFP has not been artificially reduced for that subgroup, as occurs in
+the mean free path has not been artificially reduced for that subgroup, as occurs in
 optically thick regions where the $\max(1,\ldots)$ floor is active), the
 packet is scattered without splitting: the weight is unchanged and the
 unscattered component has zero weight.  This is checked explicitly in
@@ -3286,26 +3100,26 @@ the code to avoid unnecessary packet proliferation.
 \label{sec:subgroup_select}
 
 When a scattering event occurs, \code{generateSingleElectron}
-(\code{electron.c}) must determine which electron population ? thermal or
-one of the \code{N\_GAMMA} non-thermal subgroups ? interacts with the
+(\code{electron.c}) must determine which electron population -- thermal or
+one of the \code{N\_GAMMA} non-thermal subgroups -- interacts with the
 photon.  The selection probability for each population $j$ is proportional
-to its contribution to the total biased optical depth:
+to its contribution to the total biased opacity:
 \begin{equation}
-	P(j) = \frac{b_j\,\tau_j}{\tau_{\rm total}},
+	P(j) = \frac{b_j\,\kappa_j}{\kappa_{\rm total}},
 	\label{eq:subgroup_prob}
 \end{equation}
-where $\tau_{\rm total} = \sum_j b_j\,\tau_j$ \eqref{eq:tau_total_correct}.
-By construction of the per-subgroup biases, $b_j\,\tau_j$ is the same
+where $\kappa_{\rm total} = \sum_j b_j\,\kappa_j$ \eqref{eq:tau_total_correct}.
+By construction of the per-subgroup biases, $b_j\,\kappa_j$ is the same
 constant for every population (where the $\max(1,\ldots)$ floor is not
 active), so \eqref{eq:subgroup_prob} gives equal selection probability
 across all populations.
 
 The selection is implemented via a forward CDF scan: a uniform random
 variate $u \sim \mathcal{U}(0,1)$ is drawn and the cumulative sum
-$\sum_{j'=0}^{j} b_{j'}\tau_{j'} / \tau_{\rm total}$ is accumulated
+$\sum_{j'=0}^{j} b_{j'}\kappa_{j'} / \kappa_{\rm total}$ is accumulated
 until it exceeds $u$.  The subgroup $j$ at which the threshold is crossed
 is the selected population.  
-The numerator of the selection sum, $\sum_{j'=0}^{j} b_{j'}\tau_{j'}$,
+The numerator of the selection sum, $\sum_{j'=0}^{j} b_{j'}\kappa_{j'}$,
 is accumulated locally inside \code{generateSingleElectron} from the
 per-subgroup opacities and biases stored on the photon struct. The
 denominator, however, is \emph{not} recomputed locally: it is read
@@ -3342,21 +3156,21 @@ distribution restricted to the Lorentz-factor range of the selected
 subgroup via \code{singleNonThermalElectron} and
 \code{calculateGammaSubgroup}.
 
-\paragraph{The total optical depth and photon storage}
+\paragraph{The total opacity and photon storage}
 \label{sec:total_tau}
 
-The total effective optical depth used to sample the next scattering
+The total effective opacity used to sample the next scattering
 event is the sum over all components, each weighted by its bias:
 \begin{equation}
-	\tau_{\rm total} = \sum_{j=0}^{\code{N\_GAMMA}} b_j\,\tau_j,
+	\kappa_{\rm total} = \sum_{j=0}^{\code{N\_GAMMA}} b_j\,\kappa_j,
 	\label{eq:tau_total}
 \end{equation}
 where $j = 0$ is the thermal component (zero if no thermal electrons are
 present) and $j = 1,\ldots,\code{N\_GAMMA}$ are the non-thermal subgroups.
-This biased total optical depth is stored in
-\code{ph->total\_scattering\_opacity} and used to compute the MFP via:
+This biased total opacity is stored in
+\code{ph->total\_scattering\_opacity} and used to compute the mean free path via:
 \begin{equation}
-	\mathrm{mfp} = \frac{-\ln u}{\tau_{\rm total}}, \qquad
+	\lambda= \frac{-\ln u}{\kappa_{\rm total}}, \qquad
 	u \sim \mathcal{U}(0,1).
 	\label{eq:mfp_total_opacity}
 \end{equation}
@@ -3370,7 +3184,7 @@ This biased total optical depth is stored in
 	$1+\code{N\_GAMMA}$ slots, indexed $j=0,\ldots,\code{N\_GAMMA}$, where
 	slot $j=0$ is the thermal population (zero when no thermal electrons are
 	present) and $j=1,\ldots,\code{N\_GAMMA}$ map onto nonthermal subgroup
-	$k=j$. Hence the selection and total-$\tau$ loops run to $\code{N\_GAMMA}+1$
+	$k=j$. Hence the selection and total-$\kappa$ loops run to $\code{N\_GAMMA}+1$
 	entries, as in the quoted \code{generateSingleElectron} code.
 \end{implementationnote}
 
@@ -3390,7 +3204,7 @@ The full optical depth calculation in \code{calculateOpticalDepth}
 
 \begin{enumerate}[leftmargin=2em]
 	\item Compute
-	\(\code{fluid\_factor}=1-\beta\cos\theta\)
+	\(\code{fluid\_factor}=1-\beta\cos\theta_{fp}\)
 	from the lab-frame photon and fluid directions. The factor \(\Gamma\)
 	is not included in this variable: it enters through the lab-frame
 	electron density for scattering and is multiplied separately in
@@ -3402,28 +3216,28 @@ The full optical depth calculation in \code{calculateOpticalDepth}
 	\code{getNonThermalCrossSection}.
 	
 	\item \textit{If thermal electrons are present:} compute the thermal
-	optical depth $\tau_0 = n_{e,\mathrm{th}}^{(\mathrm{lab})}\,\sigma_T\,
+	opacity $\kappa_{\rm th} = n_{e,\mathrm{th}}^{(\mathrm{lab})}\,\sigma_T\,
 	(\sigma/\sigma_T)\,\mathrm{fluid\_factor}$; compute the thermal bias
-	$b_0 = b_{\rm th}$ via \eqref{eq:thermal_bias} using $\tau_0$ as
+	$ b_{\rm th}$ via \eqref{eq:thermal_bias} using $\kappa_0$ to calculate
 	$\tau_{\rm max}$; store in \code{ph->scattering\_opacity[0]} and
-	\code{ph->scattering\_bias[0]}.  Set $\tau_{\rm ref} = \tau_0$ and
+	\code{ph->scattering\_bias[0]}.  Set $\kappa_{\rm ref} = \kappa_{\rm th}$ and
 	$b_{\rm ref} = b_{\rm th}$ for use in step 4.
 	
 	\item \textit{If no thermal electrons are present:} compute
-	$\tau_{\rm nth,total} = \sum_k \tau_k$ \eqref{eq:ref_nonthermal};
-	compute $b_{\rm ref}$ from $\tau_{\rm nth,total}$ via
-	\eqref{eq:bref_nonthermal}; set $\tau_{\rm ref} =
-	\tau_{\rm nth,total}/\code{N\_GAMMA}$ \eqref{eq:ref_nonthermal}.
+	$\kappa_{\rm nth,total} = \sum_k \kappa_k$ \eqref{eq:ref_nonthermal};
+	compute $b_{\rm ref}$ from $\kappa_{\rm nth,total}$ via
+	\eqref{eq:bref_nonthermal}; set $\kappa_{\rm ref} =
+	\kappa_{\rm nth,total}/\code{N\_GAMMA}$ \eqref{eq:ref_nonthermal}.
 	Set \code{ph->scattering\_opacity[0]} $= 0$ and
 	\code{ph->scattering\_bias[0]} $= 0$.
 	
 	\item For each non-thermal subgroup $k = 1,\ldots,\code{N\_GAMMA}$,
-	compute $\tau_k$ \eqref{eq:kappa_nth_k} and bias $b_k$
-	\eqref{eq:nonthermal_bias} using $b_{\rm ref}$ and $\tau_{\rm ref}$
+	compute $\kappa_k$ \eqref{eq:kappa_nth_k} and bias $b_k$
+	\eqref{eq:nonthermal_bias} using $b_{\rm ref}$ and $\kappa_{\rm ref}$
 	from the appropriate branch above; store in
 	\code{ph->scattering\_opacity[k]} and \code{ph->scattering\_bias[k]}.
 	
-	\item Compute $\tau_{\rm total}$ \eqref{eq:tau_total} and store in
+	\item Compute $\kappa_{\rm total}$ \eqref{eq:tau_total} and store in
 	\code{ph->total\_scattering\_opacity}.
 	
 	\item Compute the SSA absorption coefficient and store in
@@ -3456,7 +3270,7 @@ After traversing sufficient optical depth the weight may fall many orders
 of magnitude below its birth value $w_0$.  Such a packet contributes
 negligibly to any observable yet still occupies a slot in
 \code{photon\_list} and is processed at every scattering and transport
-step ? a waste of computational resources.
+step -- a waste of computational resources.
 
 \paragraph{Russian roulette: theory}
 
@@ -3636,9 +3450,9 @@ continuous SSA absorption or by scattering into low-weight populations:
 	\code{COMPTONIZED\_PHOTON}), and the local variable \code{n\_killed} is
 	\emph{overwritten} rather than accumulated on each call. The function's
 	return value therefore reflects only the kill count from the
-	\emph{last} call, i.e.\ the \code{COMPTONIZED\_PHOTON} pass ? which is
+	\emph{last} call, i.e.\ the \code{COMPTONIZED\_PHOTON} pass -- which is
 	also the value used by the caller to decide whether SSC-photon
-	rebinning is required ? not a cumulative kill count across all three
+	rebinning is required -- not a cumulative kill count across all three
 	photon types.
 \end{keyresult}
 
@@ -3646,14 +3460,17 @@ With this clarification, the remainder of this subsection describes the
 internal three-step procedure of \code{applyRussianRouletteByType} for
 a single photon type and a single threshold $\varepsilon_{\rm RR}$.
 
-\paragraph{Step 1 (parallel): collect weights.}
+\paragraph{Step 1: Kill Negligible Photons.}
+To prevent biasing the algorithm, we kill photons with weights < \texttt{FLT\_MIN} which mean that these photons contribute negligibly to the simulation. 
+
+\paragraph{Step 2 (parallel): collect weights.}
 Each OpenMP thread fills its own local weight sub-array by scanning its
 assigned portion of \code{photon\_list}.  After the parallel region the
 sub-arrays are merged serially into a single flat array.  Using
 per-thread sub-arrays avoids any shared-write contention on a single
 array.
 
-\paragraph{Step 2 (serial): compute median and threshold.}
+\paragraph{Step 3 (serial): compute median and threshold.}
 The merged weight array is sorted in ascending order using
 \code{gsl\_sort}.  The median is:
 \begin{equation}
@@ -3664,13 +3481,12 @@ The merged weight array is sorted in ascending order using
 	\end{cases}
 	\label{eq:median}
 \end{equation}
-where $n$ is the number of live \code{SYNCH\_PHOTON} packets.  The
+where $n$ is the number of live photon type packets.  The
 threshold is then $w_{\rm thresh} = \varepsilon_{\rm RR} \times
 w_{\rm median}$ \eqref{eq:w_thresh}.
 
-\paragraph{Step 3 (parallel): roulette pass.}
-Each thread processes its assigned portion of the photon list.  For each
-\code{SYNCH\_PHOTON} packet with $w < w_{\rm thresh}$, a uniform variate
+\paragraph{Step 4 (parallel): roulette pass.}
+Each thread processes its assigned portion of the photon list.  For each  packet with $w < w_{\rm thresh}$, a uniform variate
 is drawn from the thread-local RNG \code{global\_thread\_rng[thread\_id]}
 and the kill/survive decision \eqref{eq:p_surv} is applied.  Surviving
 packets have their weight boosted to $w_{\rm thresh}$.  Killed packets
@@ -3970,22 +3786,16 @@ summarises the Russian roulette procedure.
 	
 	\item The per-subgroup bias scheme is \emph{designed} to assign each
 	electron population a bias $b_j$ such that all populations contribute
-	equally to $\tau_{\rm total}$ \eqref{eq:tau_total_correct}, giving equal
+	equally to $\kappa_{\rm total}$ \eqref{eq:tau_total_correct}, giving equal
 	subgroup selection probability. In the mixed thermal and non-thermal
-	case the thermal optical depth serves as the reference anchor
+	case the thermal opacity serves as the reference anchor
 	\eqref{eq:ref_thermal}; in the purely non-thermal case the equal-share
-	optical depth $\tau_{\rm nth,total}/\code{N\_GAMMA}$ serves as the
-	reference \eqref{eq:ref_nonthermal}. The $\max(1,\ldots)$ floor in
-	\eqref{eq:nonthermal_bias} is \emph{intended} to prevent any subgroup
-	bias from falling below unity, which would produce unphysical negative
-	unscattered weights; however, as detailed in the erratum in
-	Section~\ref{sec:nonthermal_bias}, this floor is currently disabled in
-	\code{calculateNonthermalScatteringBias}, so this guarantee does not
-	hold for the default runtime behaviour as shipped.
+	opacity $\kappa_{\rm nth,total}/\code{N\_GAMMA}$ serves as the
+	reference \eqref{eq:ref_nonthermal}. 
 	
 	\item The scattered photon weight is corrected using only the
-	per-subgroup biased optical depth $b_j\,\tau_j\,dl$
-	\eqref{eq:w_scattered}, not the total biased optical depth.  This
+	per-subgroup biased optical depth $b_j\,\kappa_j\,cdt$
+	\eqref{eq:w_scattered}, not the total biased opacity.  This
 	ensures that the weight correction is precisely matched to the
 	artificial enhancement applied to each subgroup independently,
 	preserving the unbiasedness of the estimator \eqref{eq:estimator_extensive}
@@ -4010,7 +3820,7 @@ summarises the Russian roulette procedure.
 \mcrat{} provides two hooks that allow a user to override the default behaviour of the code without modifying the core radiation-transfer routines. The first, contained in \texttt{custom\_spectrum.c}, lets the user inject photons with an arbitrary spectrum, 4-momentum, and polarization state instead of the built-in Wien or Blackbody spectra. The second, contained in \texttt{custom\_outflow.c}, lets the user impose an arbitrary analytic outflow onto the fluid quantities of each hydro frame, in the same spirit as the spherical and cylindrical test outflows described in Section \ref{algorithm}. Both capabilities are production-ready and are enabled through the switches described below.
 
 \subsection{Custom Photon Injection (\texttt{custom\_spectrum.c})}\label{custom_spectrum}
-The \texttt{custom\_spectrum.c} file provides the hook that \mcrat{} uses when the user wishes to inject photons drawn from a spectrum other than the built-in Wien or Blackbody spectra. It contains two functions: \texttt{custom\_spectrum} and \texttt{custom\_photon\_sampler}.
+The \texttt{custom\_spectrum.c} file provides the hook that \mcrat{} uses when the user wishes to inject photons drawn from a spectrum other than the built-in Wien or Blackbody spectra. It contains two functions: \texttt{custom\_spectrum} and \texttt{custom\_photon\_sampler}. The \texttt{mcdata\_0.h5} in each angle range has the \mcrat{} injected photon in process 0 of that angle range, which users can read and verify that the injected spectrum is as expected. 
 
 \subsubsection{How \mcrat{} Uses These Functions}
 During photon injection, \mcrat{}'s \texttt{photonInjection} routine (in \texttt{mclib.c}) selects which spectrum to sample for each photon based on the spectrum type read from the \texttt{[MCRaT Photon Block]} of the \texttt{mc.par} file (see Section \ref{mc.par}). When the requested spectrum is neither Wien nor Blackbody, \mcrat{} falls through to the custom-spectrum branch and calls
@@ -4076,7 +3886,7 @@ The default implementation shipped with \mcrat{} samples a frequency from a fixe
 where \texttt{fr\_dum} is the sampled frequency in Hz. Because only \texttt{comv\_p0} is set, \mcrat{} assigns the photon's direction using its default prescription and computes the lab-frame 4-momentum by boosting with the fluid velocity of the element. A user wishing to inject, for instance, the 6.4 keV Gaussian line described above would instead sample \texttt{custom\_spectrum} within the acceptance--rejection loop and set \texttt{comv\_p0} to the corresponding energy.
 
 \subsubsection{Enabling Custom Photon Injection}
-To use the custom photon sampler, the user sets the spectrum type in the first line of the \texttt{[MCRaT Photon Block]} of the \texttt{mc.par} file to \texttt{c} (or, in fact, to any character other than \texttt{w} for Wien or \texttt{b} for Blackbody: \mcrat{}'s \texttt{photonInjection} routes every non-Wien, non-Blackbody spectrum code to \texttt{custom\_photon\_sampler} through its fall-through branch). This causes \texttt{photonInjection} to route photon generation through \texttt{custom\_photon\_sampler}, as described above. The minimum and maximum numbers of photons and all other \texttt{mc.par} entries behave exactly as described in Section \ref{mc.par}.
+To use the custom photon sampler, the user sets the spectrum type in the first line of the \texttt{[MCRaT Photon Block]} of the \texttt{mc.par} file to \texttt{c}. This causes \texttt{photonInjection} to route photon generation through \texttt{custom\_photon\_sampler}, as described above. The minimum and maximum numbers of photons and all other \texttt{mc.par} entries behave exactly as described in Section \ref{mc.par}.
 
 \subsection{Custom Analytic Outflows (\texttt{custom\_outflow.c})}\label{custom_outflow}
 The \texttt{custom\_outflow.c} file allows the user to impose an arbitrary analytic outflow onto the fluid quantities of each hydro frame. This mechanism is identical in spirit to the spherical and cylindrical outflow test problems described in Section \ref{algorithm}: \mcrat{} reads a hydro frame into memory and then overwrites the fluid quantities (in memory only, never in the hydro file on disk) with the values dictated by the user's analytic prescription. This lets the user explore idealized outflow structures, or impose a known analytic solution for validation, without needing a dedicated hydro simulation.
@@ -4094,7 +3904,7 @@ whose arguments are:
 \begin{itemize}
 	\item \texttt{(hydro\_data->gamma)[i]} --- the bulk Lorentz factor of the fluid element.
 	\item \texttt{(hydro\_data->dens)[i]} --- the comoving (fluid-frame) mass density of the element, in g cm$^{-3}$.
-	\item \texttt{(hydro\_data->dens\_lab)[i]} --- the lab-frame mass density of the element. For a flow with bulk Lorentz factor $\Gamma$, this is $\rho\_\mathrm{lab}=\Gamma\rho$, where $\rho$ is the comoving density.
+	\item \texttt{(hydro\_data->dens\_lab)[i]} --- the lab-frame mass density of the element. For a flow with bulk Lorentz factor $\Gamma$, this is $\rho_\mathrm{lab}=\Gamma\rho$, where $\rho$ is the comoving density.
 	\item \texttt{(hydro\_data->pres)[i]} --- the comoving pressure of the element. Consistent with the assumptions described in Section \ref{algorithm}, the pressure is taken to be radiation dominated, so it is related to the comoving temperature $T'$ by $p=\frac{1}{3}aT'^4$, where $a$ is the radiation density constant.
 	\item \texttt{(hydro\_data->temp)[i]} --- the comoving temperature of the element, in Kelvin.
 	\item \textbf{The velocity components.} The user must set the fluid three-velocity, normalized by the speed of light, in the components \texttt{(hydro\_data->v0)[i]}, \texttt{(hydro\_data->v1)[i]}, and (in 2.5D and 3D) \texttt{(hydro\_data->v2)[i]}. The components correspond to the coordinate directions of the chosen \texttt{GEOMETRY} (see the coordinate table in Section \ref{mc.par}). In the 2.5D case, the third velocity component must be explicitly set to zero.
@@ -4104,7 +3914,7 @@ whose arguments are:
 Because \mcrat{} builds the injected photon spectrum and the scattering physics directly from these fluid quantities, the user must ensure that the prescription is internally consistent:
 \begin{itemize}
 	\item The temperature and pressure must satisfy the radiation-dominated relation $p=\frac{1}{3}aT'^4$, since \mcrat{} assumes this throughout (Section \ref{algorithm}). The example implementation enforces this automatically by computing the pressure from the chosen comoving temperature.
-	\item The lab-frame density \texttt{dens\_lab} must be consistent with the comoving density \texttt{dens} and the bulk Lorentz factor \texttt{gamma} via $\rho\_\mathrm{lab}=\Gamma\rho$.
+	\item The lab-frame density \texttt{dens\_lab} must be consistent with the comoving density \texttt{dens} and the bulk Lorentz factor \texttt{gamma} via $\rho_\mathrm{lab}=\Gamma\rho$.
 	\item The velocity components, once normalized by $c$, must yield a speed $\beta<1$ that is consistent with the assigned \texttt{gamma}, i.e.\ $\Gamma=1/\sqrt{1-\beta^2}$.
 	\item All velocities are expressed in units of $c$, matching the first assumption \mcrat{} makes about the hydro simulation (Section \ref{algorithm}).
 \end{itemize}
@@ -4157,7 +3967,7 @@ When using a custom outflow \emph{together with} the non-thermal and/or scatteri
 The quantity \texttt{hydro\_data->average\_dimless\_theta} is handled automatically and should \emph{not} be set by the user. Note also that, because \texttt{calculateNonthermalElectronDens} is skipped, the baryonic-loading sanity check on \texttt{NONTHERMAL\_CONVERSION\_FACTOR} that it performs is likewise skipped for a custom outflow; the user is responsible for ensuring that their chosen non-thermal electron density is physically sensible relative to the local magnetic energy density.
 
 \subsubsection{The Example Implementation}
-The implementation shipped with \mcrat{} provides a template analytic outflow and should be adapted by the user to their problem of interest. It defines a radial outflow characterized by a small number of parameters: an outflow slope parameter, a fixed comoving temperature corresponding to 3 keV, a mass-outflow normalization, an initial optical depth $\tau\_0$, and a base radius $r\_0$. From these it constructs, for each element, a radius-dependent velocity profile, a radius-dependent density profile, the corresponding bulk Lorentz factor $\Gamma=1/\sqrt{1-\beta^2}$, the radiation-dominated pressure from the fixed temperature, and the lab-frame density.\begin{quotation}
+The implementation shipped with \mcrat{} provides a template analytic outflow and should be adapted by the user to their problem of interest. It defines a radial outflow characterized by a small number of parameters: an outflow slope parameter, a fixed comoving temperature corresponding to 3 keV, a mass-outflow normalization, an initial optical depth $\tau_0$, and a base radius $r_0$. From these it constructs, for each element, a radius-dependent velocity profile, a radius-dependent density profile, the corresponding bulk Lorentz factor $\Gamma=1/\sqrt{1-\beta^2}$, the radiation-dominated pressure from the fixed temperature, and the lab-frame density.\begin{quotation}
 	\noindent \emph{Note on the slope parameter.} In the example template, the parameter named \texttt{beta} in the source is the \emph{density/velocity profile exponent}, and is \emph{not} the relativistic $\beta=v/c$. The relativistic velocity is computed separately from the velocity profile. A user adapting this template should take care not to conflate the two.
 \end{quotation}The user is strongly encouraged to use this example as a starting point, replacing the analytic profiles with those appropriate to their science case, while retaining the overall structure of looping over every hydro element and assigning each of the required fluid quantities listed above.\subsubsection{Enabling the Custom Outflow}
 To use a custom outflow, the user sets the \texttt{SIMULATION\_TYPE} parameter in the \texttt{mcrat\_input.h} file to \texttt{CUSTOM\_OUTFLOW} and recompiles the code. When this simulation type is selected, \mcrat{} calls \texttt{customOutflowPrep} immediately after reading each hydro frame into memory, so that the user's analytic fluid quantities replace those read from the hydro file before any photon injection, propagation, or scattering takes place. Because the geometry and coordinates of the underlying hydro frame are preserved, any hydro simulation file (for example, the same files used for the spherical or cylindrical test outflows) may be used as the coordinate scaffold onto which the custom outflow is imposed. All other aspects of running \mcrat{} --- the \texttt{mc.par} file, the parallelism, the output files, and the post-processing --- behave exactly as described in the preceding sections.
