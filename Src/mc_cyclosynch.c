@@ -590,60 +590,63 @@ static void free_bin_stats(struct BinStats *stats)
 static void init_bin_stats(struct BinStats *stats,
                            gsl_histogram2d *h_theta_phi,
                            const struct BinningParams *params,
+                           const struct PhotonRangeInfo *info,
                            FILE *fPtr)
 {
-    for (int by = 0; by < params->num_bins_theta; ++by)
-    {
-        double theta_min, theta_max;
-        gsl_histogram2d_get_xrange(h_theta_phi, by, &theta_min, &theta_max);
-        double theta_c = 0.5 * (theta_min + theta_max);
-
-        #if DIMENSIONS == THREE
-        for (int bz = 0; bz < params->num_bins_phi; ++bz)
+    #if DIMENSIONS == THREE
+        for (int by = 0; by < params->num_bins_theta; ++by)
         {
-            double phi_min, phi_max;
-            gsl_histogram2d_get_yrange(h_theta_phi, bz, &phi_min, &phi_max);
-            double phi_c = 0.5 * (phi_min + phi_max);
+            double theta_min, theta_max;
+            gsl_histogram2d_get_xrange(h_theta_phi, by, &theta_min, &theta_max);
+            double theta_c = 0.5 * (theta_min + theta_max);
 
-            int bin_idx = calculate_bin_index(/* idx_x_dummy */ 0,
-                                              /* idx_y_theta */ by,
-                                              /* idx_z_phi   */ bz,
-                                              params);
-            if (bin_idx < 0 || bin_idx >= params->total_bins)
+            for (int bz = 0; bz < params->num_bins_phi; ++bz)
             {
-                fprintf(fPtr,
-                        "ERROR: init_bin_stats: invalid bin_idx %d for (by=%d, bz=%d)\n",
-                        bin_idx, by, bz);
-                fflush(fPtr);
-                exit(1);
+                double phi_min, phi_max;
+                gsl_histogram2d_get_yrange(h_theta_phi, bz, &phi_min, &phi_max);
+                double phi_c = 0.5 * (phi_min + phi_max);
+
+                int bin_idx = calculate_bin_index(0, by, bz, params);
+                if (bin_idx < 0 || bin_idx >= params->total_bins)
+                {
+                    fprintf(fPtr,
+                            "ERROR: init_bin_stats: invalid bin_idx %d for (by=%d, bz=%d)\n",
+                            bin_idx, by, bz);
+                    fflush(fPtr);
+                    exit(1);
+                }
+
+                struct BinStats *s = &stats[bin_idx];
+
+                s->theta_bin = theta_c;
+                s->phi_bin   = phi_c;
+
+                double k_bin[3], e_theta_bin[3], e_phi_bin[3];
+                spherical_basis(theta_c, phi_c, k_bin, e_theta_bin, e_phi_bin);
+
+                s->eQ_bin[0] = -e_phi_bin[0];
+                s->eQ_bin[1] = -e_phi_bin[1];
+                s->eQ_bin[2] = -e_phi_bin[2];
+
+                s->eU_bin[0] = -e_theta_bin[0];
+                s->eU_bin[1] = -e_theta_bin[1];
+                s->eU_bin[2] = -e_theta_bin[2];
             }
-
-            struct BinStats *s = &stats[bin_idx];
-
-            s->theta_bin = theta_c;
-            s->phi_bin   = phi_c;
-
-            double k_bin[3], e_theta_bin[3], e_phi_bin[3];
-            spherical_basis(theta_c, phi_c, k_bin, e_theta_bin, e_phi_bin);
-
-            /* Bin +Q axis: -φ̂ */
-            s->eQ_bin[0] = -e_phi_bin[0];
-            s->eQ_bin[1] = -e_phi_bin[1];
-            s->eQ_bin[2] = -e_phi_bin[2];
-
-            /* Bin -Q axis: -θ̂ */
-            s->eU_bin[0] = -e_theta_bin[0];
-            s->eU_bin[1] = -e_theta_bin[1];
-            s->eU_bin[2] = -e_theta_bin[2];
         }
-        #else /* DIMENSIONS == TWO: axisymmetric in φ */
+    #else /* DIMENSIONS == TWO */
+        /* 2D: axisymmetric in φ; build θ bins uniformly from PhotonRangeInfo */
+        double dtheta = (info->theta_max - info->theta_min) / params->num_bins_theta;
+
+        for (int by = 0; by < params->num_bins_theta; ++by)
         {
+            double theta_min = info->theta_min + by * dtheta;
+            double theta_max = theta_min + dtheta;
+            double theta_c   = 0.5 * (theta_min + theta_max);
+
             double phi_c = 0.0;
-            int bz = 0;
-            int bin_idx = calculate_bin_index(/* idx_x_dummy */ 0,
-                                              /* idx_y_theta */ by,
-                                              /* idx_z_phi   */ bz,
-                                              params);
+            int    bz    = 0;
+
+            int bin_idx = calculate_bin_index(0, by, bz, params);
             if (bin_idx < 0 || bin_idx >= params->total_bins)
             {
                 fprintf(fPtr,
@@ -669,13 +672,8 @@ static void init_bin_stats(struct BinStats *stats,
             s->eU_bin[1] = -e_theta_bin[1];
             s->eU_bin[2] = -e_theta_bin[2];
         }
-        #endif
-    }
-
-    /* Note: weighted_* and total_weight should be zeroed by the caller
-     * before the first accumulation; this routine only sets geometric
-     * metadata (theta_bin, phi_bin, eQ_bin, eU_bin).
-     */
+    #endif
+    
 }
 
 /* Helper: Calculate safe bin index with bounds checking */
@@ -703,13 +701,16 @@ static int accumulate_bin_statistics(const struct photonList *photon_list,
                                      char photon_type,
                                      FILE *fPtr)
 {
+    // 1. Disable GSL abort handler for this MPI rank and save the previous one
+    //gsl_error_handler_t *old_handler = gsl_set_error_handler_off();
+    
     for (int i = 0; i < photon_list->list_capacity; i++)
     {
         const struct photon *ph = getPhoton(photon_list, i);
                 
         #if CYCLOSYNCHROTRON_SWITCH == ON
             //with cyclosynch, most CS photons get absorbed so this is a bit moot but keep it here just in case
-            if (ph && ((ph->type == photon_type) || (tmp_ph->type == UNABSORBED_CS_PHOTON)))
+            if (ph && ((ph->type == photon_type) || (ph->type == UNABSORBED_CS_PHOTON)))
         #else
             if (ph && (ph->type == photon_type))
         #endif
@@ -718,7 +719,16 @@ static int accumulate_bin_statistics(const struct photonList *photon_list,
             calculate_photon_position(ph, &r, &theta, &phi);
             
             size_t idx_x = 0, idx_y = 0, idx_z = 0;
-            gsl_histogram2d_find(h_energy_theta, log10(ph->p0), theta, &idx_x, &idx_y);
+            //gsl_histogram2d_find(h_energy_theta, log10(ph->p0), theta, &idx_x, &idx_y);
+            int status = gsl_histogram2d_find(h_energy_theta, log10(ph->p0), theta, &idx_x, &idx_y);
+
+            if (status == GSL_EDOM)
+            {
+                fprintf(fPtr, "ERROR: Photon %d with p %e %e %e %e and x,y,x %e %e %e and  theta %e and weight %e is outside the histogram bounds\n", i, (ph->p0),ph->p1, ph->p2, ph->p3,ph->r0,ph->r1,ph->r2, theta, ph->weight);
+                fflush(fPtr);
+                exit(1);
+            }
+
             
             #if DIMENSIONS == THREE
                 gsl_histogram2d_find(h_energy_phi, log10(ph->p0), phi, &idx_x, &idx_z);
@@ -808,6 +818,8 @@ static int accumulate_bin_statistics(const struct photonList *photon_list,
             
         }
     }
+    
+    //gsl_set_error_handler(old_handler);
     
     return 1;
 }
@@ -921,6 +933,10 @@ static int create_rebinned_photons(struct photonList *photon_list,
             //new_ph->s2 = s->weighted_stokes[2] / s->total_weight;
             //new_ph->s3 = s->weighted_stokes[3] / s->total_weight;
             /* --- 4. Final Stokes rotation: bin basis -> rebinned photon basis --- */
+            
+            double theta_new = avg_theta_dir * DEG_TO_RAD;
+            double phi_new   = avg_phi_dir   * DEG_TO_RAD;
+
 
             /* Bin-averaged normalised Stokes (S0..S3) in bin basis */
             double S_bin[4];
@@ -1094,9 +1110,19 @@ int rebinCyclosynchCompPhotonsByType(struct photonList *photon_list, int *num_cy
     /* Phase 4: Populate histograms and accumulate statistics */
     if (ret_val == 0)
     {
-        /* initialise per‑bin angular metadata and cached Stokes basis */
-        init_bin_stats(bin_stats, h_theta_phi, &params, fPtr);
-        
+        /* initialise per-bin angular metadata and cached Stokes basis
+         *
+         * This uses the θ–φ histogram h_theta_phi to define, for each angular bin,
+         * the bin-centre angles (theta_bin, phi_bin) and the corresponding
+         * bin Stokes basis axes eQ_bin, eU_bin.
+         */
+                
+        #if DIMENSIONS == THREE
+            init_bin_stats(bin_stats, h_theta_phi, &params, &range_info, fPtr);
+        #else
+            init_bin_stats(bin_stats, NULL,        &params, &range_info, fPtr);
+        #endif
+
         if(!accumulate_bin_statistics(photon_list, bin_stats, h_energy_theta, h_energy_phi, h_theta_phi, &params, photon_type, fPtr))
         {
             ret_val = -1;
