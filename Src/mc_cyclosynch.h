@@ -56,6 +56,8 @@ struct BinStats
     double eQ_bin[3];
     double eU_bin[3];
     
+    double total_stokes_weight;   /* sum of w_i * p0_i : intensity weight for Stokes */
+    
 };
 
 

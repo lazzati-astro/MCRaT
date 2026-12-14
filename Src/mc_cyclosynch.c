@@ -810,12 +810,23 @@ static int accumulate_bin_statistics(const struct photonList *photon_list,
             /* Rotate Stokes into bin basis using Mueller matrix M(delta_i) */
             mullerMatrixRotation(delta_i, s_rot, fPtr);
             
-            s->weighted_stokes[0] += s_rot[0] * ph->weight;
-            s->weighted_stokes[1] += s_rot[1] * ph->weight;
-            s->weighted_stokes[2] += s_rot[2] * ph->weight;
-            s->weighted_stokes[3] += s_rot[3] * ph->weight;
+            /* --- Intensity (energy) weighting of Stokes ---------------------
+              * Stored (s1,s2,s3) are FRACTIONAL polarisations (s0 == 1); the
+              * radiative intensity each packet carries is w_i * p0_i. Weight the
+              * Stokes sums by that intensity, and accumulate the matching
+              * normalisation total_stokes_weight = sum(w_i * p0_i). The packet's
+              * NUMBER weight (total_weight) is accumulated separately above and
+              * is unchanged. Use lab-frame p0 (consistent with the lab Stokes
+              * plane). */
+             double w_stokes = ph->weight * ph->p0;
 
             
+            s->weighted_stokes[0] += s_rot[0] * w_stokes;
+            s->weighted_stokes[1] += s_rot[1] * w_stokes;
+            s->weighted_stokes[2] += s_rot[2] * w_stokes;
+            s->weighted_stokes[3] += s_rot[3] * w_stokes;
+
+            s->total_stokes_weight += w_stokes;
         }
     }
     
@@ -939,12 +950,19 @@ static int create_rebinned_photons(struct photonList *photon_list,
 
 
             /* Bin-averaged normalised Stokes (S0..S3) in bin basis */
+            /* Normalise by the INTENSITY weight sum (sum w_i p0_i), NOT by
+             * total_weight, because the Stokes sums were intensity-weighted in
+             * accumulate_bin_statistics. The packet's number weight remains
+             * new_ph->weight = s->total_weight (set above). */
             double S_bin[4];
-            S_bin[0] = s->weighted_stokes[0] / s->total_weight;
-            S_bin[1] = s->weighted_stokes[1] / s->total_weight;
-            S_bin[2] = s->weighted_stokes[2] / s->total_weight;
-            S_bin[3] = s->weighted_stokes[3] / s->total_weight;
-
+            double inv_sw = (s->total_stokes_weight > 0.0)
+                                            ? (1.0 / s->total_stokes_weight)
+                                            : 0.0;
+            S_bin[0] = s->weighted_stokes[0] * inv_sw;
+            S_bin[1] = s->weighted_stokes[1] * inv_sw;
+            S_bin[2] = s->weighted_stokes[2] * inv_sw;
+            S_bin[3] = s->weighted_stokes[3] * inv_sw;
+            
             /* Rebinned photon direction k_new_vec (unit), from p/p0 */
             double k_new_vec[3];
             k_new_vec[0] = new_ph->p1 / new_ph->p0;
@@ -996,11 +1014,26 @@ static int create_rebinned_photons(struct photonList *photon_list,
                 S_final[3] = S_bin[3];
             }
 
-            /* Store final Stokes in rebinned photon’s own lab-frame basis */
-            new_ph->s0 = S_final[0];
-            new_ph->s1 = S_final[1];
-            new_ph->s2 = S_final[2];
-            new_ph->s3 = S_final[3];
+            /* Store final Stokes in rebinned photon's own lab-frame basis,
+             * renormalised so I == 1 (MCRaT stores normalised Stokes). s0 is
+             * ~1 already since all inputs have s0==1 and Mueller leaves s0
+             * untouched; enforce it to guard against rounding and future
+             * callers that rebin non-unit-I photons. */
+            double I_final = S_final[0];
+            if (I_final > 0.0)
+            {
+                new_ph->s0 = 1.0;
+                new_ph->s1 = S_final[1] / I_final;
+                new_ph->s2 = S_final[2] / I_final;
+                new_ph->s3 = S_final[3] / I_final;
+            }
+            else
+            {
+                new_ph->s0 = 1.0;
+                new_ph->s1 = 0.0;
+                new_ph->s2 = 0.0;
+                new_ph->s3 = 0.0;
+            }
             
             /* Set scattering count and other properties */
             new_ph->num_scatt = (int)(s->weighted_scatt_count / s->total_weight + 0.5);
