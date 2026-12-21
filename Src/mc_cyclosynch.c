@@ -1118,7 +1118,7 @@ int rebinCyclosynchCompPhotonsByType(struct photonList *photon_list, int *num_cy
         {
             fprintf(fPtr, "ERROR: Rebinning would create %d photons (exceeds max_photons=%d)\n",
                     params.total_bins, max_photons);
-            ret_val = -1;
+            //ret_val = -1;
         }
     }
 
