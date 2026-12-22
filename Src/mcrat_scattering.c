@@ -550,7 +550,10 @@ int singleScatter(double *el_comov, double *ph_comov, double *s, gsl_rng * rand,
     {
         //perform scattering and compute new 4-momenta of electron and photon
         //scattered photon 4 momentum
-        gsl_vector_set(result, 0, (*(ph_p_prime+0))/(1+ (( (*(ph_p_prime+0))*(1-cos(theta)) )/(M_EL*C_LIGHT )) ) ); // scattered energy of photon
+        //gsl_vector_set(result, 0, (*(ph_p_prime+0))/(1+ (( (*(ph_p_prime+0))*(1-cos(theta)) )/(M_EL*C_LIGHT )) ) ); // scattered energy of photon, 1-cos(theta) not precise for small scattering angles since we now have relativistic electrons
+        double half_sin = sin(0.5 * theta);
+        gsl_vector_set(result, 0, (*(ph_p_prime+0)) / (1.0 + (((*(ph_p_prime+0)) * (2.0 * half_sin * half_sin)) / (M_EL * C_LIGHT)))); // scattered energy of photon (cancellation-free)
+
         gsl_vector_set(result, 1, gsl_vector_get(result,0)*cos(theta) );
         gsl_vector_set(result, 2, gsl_vector_get(result,0)*sin(theta)*sin(phi) );//assume phi is clockwise from z to y
         gsl_vector_set(result, 3, gsl_vector_get(result,0)*sin(theta)*cos(phi) );
@@ -696,111 +699,140 @@ int comptonScatter(double *theta, double *phi, gsl_rng * rand, FILE *fPtr)
 
 int kleinNishinaScatter(double *theta, double *phi, double p0, double q, double u, gsl_rng * rand, FILE *fPtr)
 {
-    //sample theta using:  https://doi.org/10.13182/NSE11-57
-    double phi_dum=0, cos_theta_dum=0, f_phi_dum=0, f_cos_theta_dum=0, f_theta_dum=0, phi_y_dum=0, cos_theta_y_dum=0, KN_x_section_over_thomson_x_section=0, rand_num=0;
-    double mu=0, phi_max=0, norm=0;
+    double phi_dum=0, cos_theta_dum=0, f_phi_dum=0, phi_y_dum=0, KN_x_section_over_thomson_x_section=0, rand_num=0;
+    double mu=0, norm=0;
     int will_scatter=0;
-    double energy_ratio=  p0/(M_EL*C_LIGHT ); //h*nu / mc^2 , units of p0 is erg/c
-    double inverse_sq=0;
+    double energy_ratio = p0 / (M_EL * C_LIGHT); // h*nu / mc^2 , units of p0 is erg/c
         
     #if TAU_CALCULATION == DIRECT
-        //determine the KN cross section over the thomson cross section
-        KN_x_section_over_thomson_x_section= kleinNishinaCrossSection(energy_ratio);
-        rand_num=gsl_rng_uniform(rand);
+        // determine the KN cross section over the thomson cross section
+        KN_x_section_over_thomson_x_section = kleinNishinaCrossSection(energy_ratio);
+        rand_num = gsl_rng_uniform(rand);
     #else
-        //If we have already properly used the KN cross section to determine the optical depth to scatter, through the calculation of the hot cross section
+        // If we have already properly used the KN cross section to determine the optical depth to scatter, through the calculation of the hot cross section
         // we know that this photon will scatter and dont need to consider the KN cross section again
-        KN_x_section_over_thomson_x_section=1;
+        KN_x_section_over_thomson_x_section = 1;
     #endif
 
-        
-    if (rand_num<= KN_x_section_over_thomson_x_section)
+    if (rand_num <= KN_x_section_over_thomson_x_section)
     {
-        //fprintf(fPtr,"In If!\n");
-        //fflush(fPtr);
-    
-        //sample a theta and phi from the differential cross sections
-        phi_y_dum=1; //initalize loop to get a random phi and theta
-        cos_theta_y_dum=1;
-        f_cos_theta_dum=0;
-        f_phi_dum=0;
-        
-        while ((cos_theta_y_dum>f_cos_theta_dum))
+        double one_minus_cos = 0.0;
+
+        if (energy_ratio < THOMSON_LIMIT_ENERGY_RATIO)
         {
-            //do phi and theta seperately, sample theta using:  https://doi.org/10.13182/NSE11-57
-            cos_theta_y_dum=gsl_rng_uniform(rand)*2;
-            cos_theta_dum=gsl_rng_uniform(rand)*2-1;
-            inverse_sq=1/((1+energy_ratio*(1-cos_theta_dum))*(1+energy_ratio*(1-cos_theta_dum)));
-            f_cos_theta_dum=inverse_sq*(energy_ratio*(1-cos_theta_dum)+(1/(1+energy_ratio*(1-cos_theta_dum))) + cos_theta_dum*cos_theta_dum);
+            // Fast, exact analytical sampling in the Thomson regime (zero rejection loops):
+            // Invert CDF: 3/8 * int_{-1}^{cos_theta} (1 + x^2) dx = r1  =>  x^3 + 3x = 8*r1 - 4
+            double r1 = gsl_rng_uniform(rand);
+            double b  = 4.0 * r1 - 2.0;
+            double d  = sqrt(b * b + 1.0);
+            cos_theta_dum = cbrt(b + d) + cbrt(b - d);
+
+            if (cos_theta_dum > 1.0) cos_theta_dum = 1.0;
+            if (cos_theta_dum < -1.0) cos_theta_dum = -1.0;
+
+            one_minus_cos = 1.0 - cos_theta_dum;
+            mu = 1.0 + energy_ratio * one_minus_cos;
+            *theta = acos(cos_theta_dum);
         }
-        *theta=acos(cos_theta_dum);
-        double cos_theta = cos_theta_dum;
-        double sin_theta = sqrt(1.0 - cos_theta * cos_theta);  /* always >= 0 since theta in [0,pi] */
-        
-        mu=1+energy_ratio*(1-cos_theta);//1+energy_ratio*(1-cos(*theta));
-        //f_theta_dum=(pow(mu, -1.0) + pow(mu, -3.0) - pow(mu, -2.0)*sin(*theta)*sin(*theta))*sin(*theta);
-        
-        double mu_inv  = 1.0 / mu;
-        double mu_inv2 = mu_inv * mu_inv;    /* replaces pow(mu, -2.0) */
-        double mu_inv3 = mu_inv2 * mu_inv;   /* replaces pow(mu, -3.0) */
-        
-        f_theta_dum=(mu_inv + mu_inv3 - mu_inv2*sin_theta*sin_theta)*sin_theta;
-        
-        #if STOKES_SWITCH == ON
-            double sin_theta_cubed=sin_theta*sin_theta*sin_theta;
-            phi_max=0.5*atan2(-u,q); //before had fabs applied to atan which didnt calculate the corect value of phi where the function peaks leads to slightly biasing the sampling
-            norm=(f_theta_dum + mu_inv2*sin_theta_cubed * (q*cos(2*phi_max)-u*sin(2*phi_max)));
-        #endif
-
-        while ((phi_y_dum>f_phi_dum) )
+        else
         {
-            
-            #if STOKES_SWITCH == OFF
-            {
-                //not considering polarization therefore can jjst sample between 0 and 2*pi evenly
-                phi_dum=gsl_rng_uniform(rand)*2*M_PI;
-                phi_y_dum=-1; // this is to exit the while statement
-                
-                //fprintf(fPtr," phi_dum: %e\n", phi_dum);
-                //fflush(fPtr);
+            // 1. Sample cos(theta) and mu using Kahn's (1956) algorithm (division-free & cancellation-free)
+            double two_eps = 2.0 * energy_ratio;
+            double p2 = 8.0 / (9.0 + two_eps); // Probability of Branch 2 (avoids p1 rounding to 1.0 at huge eps0)
+            int theta_accepted = 0;
 
-            }
-            #else
+            while (!theta_accepted)
             {
-                if (u==0 && q==0)
+                double r1 = gsl_rng_uniform(rand);
+                double r2 = gsl_rng_uniform(rand);
+                double r3 = gsl_rng_uniform(rand);
+
+                if (r1 > p2)
                 {
-                    phi_dum=gsl_rng_uniform(rand)*2*M_PI;
-                    phi_y_dum=-1; // this is to exit the while statement
-
+                    // Branch 1: uniform in mu on [1, 1 + 2*energy_ratio]
+                    one_minus_cos = 2.0 * r2;
+                    mu = 1.0 + energy_ratio * one_minus_cos;
+                    cos_theta_dum = 1.0 - one_minus_cos;
+                    double sin_theta2 = one_minus_cos * (2.0 - one_minus_cos);
+                    if (mu * r3 <= mu - sin_theta2)
+                    {
+                        theta_accepted = 1;
+                    }
                 }
                 else
                 {
-                    //if we are considering polarization calulate the norm for the distributiion to be between 1 and 0
-                    //moved this outside for efficiency
-                    //phi_max=fabs(atan2(-u,q))/2.0;
-                    //norm=(f_theta_dum + pow(mu, -2.0)*sin(*theta)*sin(*theta)*sin(*theta) * (q*cos(2*phi_max)-u*sin(2*phi_max)));
-                    //fprintf(fPtr,"norm: %e\n", norm);
-                    //fflush(fPtr);
-                    
-                    phi_y_dum=gsl_rng_uniform(rand);
-                    phi_dum=gsl_rng_uniform(rand)*2*M_PI;
-                    f_phi_dum=(f_theta_dum + mu_inv2*sin_theta_cubed * (q*cos(2*phi_dum)-u*sin(2*phi_dum)))/norm; //signs on q and u based on Lundman/ McMaster
-                    
-                    //fprintf(fPtr,"phi_y_dum: %e, theta_dum: %e, mu: %e, f_theta_dum: %e, phi_dum: %e, f_phi_dum: %e, u: %e, q: %e\n", phi_y_dum, theta_dum, mu, f_theta_dum, phi_dum, f_phi_dum, u, q);
-                    //fflush(fPtr);
+                    // Branch 2: 1/mu^2 distribution on [1, 1 + 2*energy_ratio]
+                    one_minus_cos = 2.0 * (1.0 - r2) / (1.0 + two_eps * r2);
+                    mu = 1.0 + energy_ratio * one_minus_cos;
+                    cos_theta_dum = 1.0 - one_minus_cos;
+                    if (2.0 * mu * r3 <= 1.0 + mu * cos_theta_dum * cos_theta_dum)
+                    {
+                        theta_accepted = 1;
+                    }
+                }
+            }
 
+            // Half-angle formula preserves full theta precision down to theta ~ 1e-150 rad
+            double half_omc = 0.5 * one_minus_cos;
+            if (half_omc > 1.0) half_omc = 1.0;
+            if (half_omc < 0.0) half_omc = 0.0;
+            *theta = 2.0 * asin(sqrt(half_omc));
+        }
+
+        // 2. Sample phi from conditional polarized distribution P(phi | theta)
+        double sin_theta2 = one_minus_cos * (2.0 - one_minus_cos);
+        double mu_inv  = 1.0 / mu;
+        double mu_inv2 = mu_inv * mu_inv;
+        double mu_inv3 = mu_inv2 * mu_inv;
+
+        // Extra sin(theta) Jacobian cancels between numerator and norm
+        double f_unpol = mu_inv + mu_inv3 - mu_inv2 * sin_theta2;
+        double mod_amp = mu_inv2 * sin_theta2;
+
+        #if STOKES_SWITCH == ON
+            double lin_pol = sqrt(q * q + u * u);
+            norm = f_unpol + mod_amp * lin_pol;
+        #endif
+
+        phi_y_dum = 1.0; // initialize loop to get a random phi
+        f_phi_dum = 0.0;
+
+        while (phi_y_dum > f_phi_dum)
+        {
+            #if STOKES_SWITCH == OFF
+            {
+                // not considering polarization therefore can just sample between 0 and 2*pi evenly
+                phi_dum = gsl_rng_uniform(rand) * 2.0 * M_PI;
+                phi_y_dum = -1.0; // exit while loop
+            }
+            #else
+            {
+                if (lin_pol < 1e-12 || sin_theta2 < 1e-15)
+                {
+                    // unpolarized photon or exact forward/backward scatter: azimuthal distribution is flat
+                    phi_dum = gsl_rng_uniform(rand) * 2.0 * M_PI;
+                    phi_y_dum = -1.0; // exit while loop
+                }
+                else
+                {
+                    phi_y_dum = gsl_rng_uniform(rand);
+                    phi_dum = gsl_rng_uniform(rand) * 2.0 * M_PI;
+                    double c1 = cos(phi_dum);
+                    double s1 = sin(phi_dum);
+                    double c2 = c1 * c1 - s1 * s1;
+                    double s2 = 2.0 * s1 * c1;
+                    f_phi_dum = (f_unpol + mod_amp * (q * c2 - u * s2)) / norm; // signs on q and u based on Lundman / McMaster
                 }
             }
             #endif
-            
         }
-        *phi=phi_dum;
+        *phi = phi_dum;
         
-        will_scatter=1;
+        will_scatter = 1;
     }
     else
     {
-        will_scatter=0;
+        will_scatter = 0;
     }
     
     return will_scatter;
